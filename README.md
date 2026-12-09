@@ -3,6 +3,13 @@
 Extending tracked combinatorial records by computation, in a form where nobody
 has to take the computation's word for it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/mathrecords-dark.svg">
+  <img alt="Five rows of coloured cells: the lower-bound certificates for A217058, A217005, A217007, A217059 and A217236" src="docs/media/mathrecords-light.svg" width="100%">
+</picture>
+
+<sub>Drawn from the certificate files in [`vdw/`](vdw), each re-checked against its definition when the figure was made.</sub>
+
 Five terms, in five different families of mixed van der Waerden numbers whose
 OEIS lists had all stood since 2012, are derived here independently:
 **[A217058](https://oeis.org/A217058)(12) = 57**,
