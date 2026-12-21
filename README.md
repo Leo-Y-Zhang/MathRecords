@@ -11,7 +11,7 @@ has to take the computation's word for it.
 <sub>Drawn from the certificate files in [`vdw/`](vdw), each re-checked against its definition when the figure was made.</sub>
 
 Five terms, in five different families of mixed van der Waerden numbers whose
-OEIS lists had all stood since 2012, are derived here independently:
+OEIS lists had stood since 2012 or 2013, are derived here independently:
 **[A217058](https://oeis.org/A217058)(12) = 57**,
 **[A217005](https://oeis.org/A217005)(19) = 52**,
 **[A217007](https://oeis.org/A217007)(7) = 68**,
@@ -112,7 +112,7 @@ guards:
    is exactly how a satisfiable instance gets reported UNSAT. Zero lost.
 3. **`vdw_validate.py` — the engine reproduces what is already known.** For a
    published `a(j) = w`, it must find a verified witness at `w−1` *and* refute
-   `w`. 29/29 published values across five families.
+   `w`. 34/34 published values across eight families, re-run on every push.
 4. **`cross_check.py` — re-derivation through a separate script.** It uses
    `vdw/vdw2.py` without reversal symmetry, but reuses the same CaDiCaL solver
    setup and a duplicated encoding; equal-target colour symmetry is still used.
@@ -223,8 +223,8 @@ gate:
 
 ```bash
 python vdw/encoding_audit.py                     # ~2 min
-python vdw/vdw_validate.py quick Cadical195      # published values, cheap ones
-python vdw/vdw_probe.py 58 12 3 4 --workers 8    # the upper bound, ~50 min
+python vdw/vdw_validate.py quick Cadical195      # published values, ~5 min
+python vdw/vdw_probe.py 57 12 3 4 --workers 8    # the upper bound, ~1-2 h
 ```
 
 Worker count is deliberately capped well below the logical core count: each
@@ -235,7 +235,7 @@ by hours.
 ## Results
 
 Five terms, in five different families, each one past an OEIS list that had
-stood since 2012:
+stood since 2012, or since March 2013 for A217059:
 
 | sequence | term | value | in the OEIS before | first computed by |
 |---|---|---|---|---|
@@ -471,7 +471,7 @@ strong prior either way.
 | CNF ≡ definition, by exhaustive enumeration | 11/11 cases, both directions |
 | symmetry breaking loses an orbit | never — 0, anywhere |
 | wildcard budget at `n = 55…58`, `j = 12` | 240 at-limit kept, 240 over-limit rejected |
-| published values replayed through the engine | 29/29 across 5 families |
+| published values replayed through the engine | 34/34 across 8 families |
 | full-scale gate: `a(11) = 55` reproduced at `j = 11` | both halves |
 | full-scale gate: `a(3) = 79` reproduced at `j = 3` | both halves |
 | every new term's refutation re-derived through separate scripts sharing the solver setup and encoding | 5/5 AGREE |

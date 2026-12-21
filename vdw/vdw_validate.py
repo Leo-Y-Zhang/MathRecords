@@ -56,11 +56,13 @@ FAM = {
 
 PLANS = {
     # cheap breadth: catches an encoding bug in seconds, across every shape of
-    # target list (equal targets, distinct targets, three colours)
+    # target list (equal targets, distinct targets, three colours). A217237
+    # stops at j=0: its j=1 row (w=83) had not finished after ten minutes on a
+    # CI runner, where the other 34 rows take about four between them.
     'quick':  [(s, j) for s, jj in [('A217005', range(0, 8)), ('A217007', range(0, 3)),
                                     ('A217008', range(0, 4)), ('A217058', range(0, 9)),
                                     ('A217059', range(0, 4)), ('A217060', range(0, 3)),
-                                    ('A217236', range(0, 2)), ('A217237', range(0, 2))]
+                                    ('A217236', range(0, 2)), ('A217237', range(0, 1))]
                for j in jj],
     # depth on the family being extended: the entire published sequence
     'full34': [('A217058', j) for j in range(0, 12)],
