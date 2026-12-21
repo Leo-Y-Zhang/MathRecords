@@ -63,6 +63,12 @@ jobs:
       - name: Re-check every claim against the evidence on disk
         run: python verify_all.py
 
+      # README.md quotes how many published values the engine reproduces and
+      # gives this command for it. No record of that run is committed, so the
+      # number is re-derived here.
+      - name: Replay the cheap published values through the engine
+        run: python vdw/vdw_validate.py quick Cadical195
+
   # The same gate with the two binaries it otherwise skips for. On a bare
   # runner every DRAT replay in verify_all.py is SKIPPED, so the layer that
   # turns "a solver said UNSAT" into "drat-trim checked a proof" ran on no
