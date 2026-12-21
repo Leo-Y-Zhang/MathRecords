@@ -3,7 +3,7 @@
 Leo Y. Zhang, August 2026.
 
 **Results.** Five values, established here independently in five different
-families whose OEIS lists have all stood since 2012 — one of them, A217059,
+families whose OEIS lists had stood since 2012 or 2013 — one of them, A217059,
 withheld until its family gate had run to completion.
 
 > **Not first determinations.** All five were computed elsewhere first, which
@@ -264,8 +264,8 @@ distinct-target families, including `[3,4]`, the breaking is additionally
 * **All twelve published terms of A217058** were re-derived by the same engine
   that produced the thirteenth. For each `a(j) = w`, this means finding a
   verified witness at `n = w−1` *and* refuting `n = w`.
-* A further 29 published values across five families were reproduced with the
-  reversal-symmetry constraint enabled.
+* A further 25 published values across seven other families were reproduced with
+  the reversal-symmetry constraint enabled.
 * The full-scale gate is `a(11) = 55` at `j = 11`: SAT at `n = 54` with a
   verified witness using all 11 wildcards (1872.5 s), UNSAT at `n = 55`
   (1239.2 s). This is important because every other replayed value tops out at

@@ -8,7 +8,7 @@ vdw4 were unsound, it could delete the only orbit containing a solution and
 turn a satisfiable instance into a false UNSAT.  vdw2 cannot make that mistake,
 because it does not do the reduction.
 
-Different code, different search space, optionally a different CDCL solver.
+Different code, different search space, the same CDCL solver (CaDiCaL).
 Agreement is corroboration; disagreement means stop.
 
 Usage:  python crosscheck_one.py <n> <j> <t1> <t2> [--workers 4] [--k 4]

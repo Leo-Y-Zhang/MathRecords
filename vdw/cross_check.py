@@ -1,18 +1,20 @@
-"""Confirm the answer a second time through code that shares nothing with the first.
+"""Confirm the answer a second time through a separate script.
 
-The upper bound is the fragile half, so it is re-established under deliberately
-different assumptions:
+The upper bound is the fragile half, so it is re-established without the part of
+vdw4 most likely to be wrong, its reversal symmetry constraint:
 
-  engine     vdw2.py, the earlier implementation, which has no reversal
-             symmetry constraint at all -- so if that constraint were subtly
-             wrong, this run would disagree
-  solver     a different CDCL implementation (Cadical300 / MapleCM / Glucose42)
-  cubes      a different branching depth, so the search is partitioned
-             differently and the work lands on different subproblems
+  vdw2.py    the earlier implementation, which has no such constraint at all --
+             so if that constraint were subtly wrong, this run would disagree
+  vdw4.py    again, with the constraint switched off
 
-Agreement is not proof, but a wrong answer would have to survive two different
-encodings, two solvers and two partitions to get through.  Disagreement is
-decisive: it means stop and do not publish.
+What this does not vary: vdw2 always solves with the same CaDiCaL as vdw4, its
+encoding is a duplicate of vdw4's rather than a second derivation, and the five
+committed verdicts were all run at vdw4's cube depth, k=4.  --engine reaches the
+vdw4 half only.  An error in the shared encoding is for encoding_audit.py to
+catch, and one in the solver for cube_certify.py, whose proofs drat-trim checks.
+
+Agreement is not proof.  Disagreement is decisive: it means stop and do not
+publish.
 
 The lower bound needs none of this -- it is checked by verify_certificate.py,
 which shares no code with any solver.
@@ -47,7 +49,8 @@ def main():
     # scientific weight is vdw2 having NO lex-leader constraint at all, not the
     # solver version or the cube depth. Keep the part that matters and use the
     # settings that actually terminate.
-    ap.add_argument('--engine', default='Cadical195')
+    ap.add_argument('--engine', default='Cadical195',
+                    help='solver for the vdw4 half; vdw2 always uses Cadical195')
     ap.add_argument('--workers', type=int, default=8)
     ap.add_argument('--k', type=int, default=4)
     a = ap.parse_args()
@@ -56,8 +59,8 @@ def main():
            'engine': a.engine, 'k': a.k}
     log(f'cross-checking a({a.j}) = {a.n_unsat} for targets {a.targets}')
 
-    # 1. the old engine, no reversal symmetry, different solver, different depth
-    log(f'[1/3] vdw2 (no reversal symmetry) + {a.engine}, k={a.k}: '
+    # 1. the old engine, no reversal symmetry
+    log(f'[1/3] vdw2 (no reversal symmetry) + Cadical195, k={a.k}: '
         f'UNSAT at n={a.n_unsat}?')
     t0 = time.time()
     sat_hi, _ = vdw2.solve_par(a.n_unsat, a.j, a.targets, k=a.k,
