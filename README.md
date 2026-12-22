@@ -10,7 +10,10 @@ has to take the computation's word for it.
 
 <sub>Drawn from the certificate files in [`vdw/`](vdw), each re-checked against its definition when the figure was made.</sub>
 
-Five terms, in five different families of mixed van der Waerden numbers whose
+Colour a row of cells and give each colour a limit on how many evenly spaced cells it may hold.
+A mixed van der Waerden number is the length at which some colour must break its limit.
+
+Five terms, in five different families of these numbers whose
 OEIS lists had stood since 2012 or 2013, are derived here independently:
 **[A217058](https://oeis.org/A217058)(12) = 57**,
 **[A217005](https://oeis.org/A217005)(19) = 52**,
@@ -26,16 +29,6 @@ repository. What this repository adds is a second derivation by a different
 method, with every upper bound reduced to proofs a machine can check. See
 [Prior computation](#prior-computation).
 
-The fifth was withheld for nearly two weeks, and the reason is worth keeping. A217059
-a(9) = 74 was computed and cross-checked alongside the others, but the family
-gate that reproduces the published a(8) = 70 as an independent check on the
-method was started and killed without a verdict, so the term sat on disk marked
-withheld rather than claimed. The gate was run to completion on 2026-08-11 and
-passed: SAT at n = 69 with a verified witness, UNSAT at n = 70, both at j = 8,
-978.8 s for the pair (`vdw/validate_gate59.json`). A verification step that was
-defined and then not finished does not get waived retroactively because the
-answer looks right.
-
 **The paper.** [*Five mixed van der Waerden numbers, with machine-checked
 upper bounds*](paper/main.pdf) -- 17 pages -- is the write-up: the encoding, the
 certificates, and the cube-and-conquer refutations. **All five upper bounds had
@@ -44,14 +37,6 @@ one replayed to `s VERIFIED` by drat-trim, each family with a composition proof
 that its cube set covers the whole assignment tree. Passing per-cube proofs are
 deleted after checking by `vdw/cube_certify.py`; the verification records are stored.
 See [Reproducing](#reproducing) to regenerate them. [LaTeX source](paper/main.tex).
-
-The equal-target families were the hard ones and are worth a sentence. The cube
-generator dropped colour-permutation images, which is sound when you are
-*searching* -- some other prefix is the image -- but is not a *refutation*, so
-the per-cube proofs never covered those branches and `[3,3]` and `[4,4]` could
-not be certified at all. Taking colour symmetry out of the cube set fixes it.
-Measured, not argued: the cube sets are byte-identical with and without it for
-`[3,4]`, `[4,5]` and `[3,5]`, and exactly double for `[3,3]` and `[4,4]`.
 
 ---
 
@@ -126,6 +111,14 @@ Plus a structural rule in the runner: **UNSAT is reported only when every cube
 has returned an explicit verdict.** A worker killed by the OS raises; it is
 never silently read as "no solutions in this branch". Three earlier runs died
 to exactly that class of failure.
+
+The equal-target families were the hard ones and are worth a sentence. The cube
+generator dropped colour-permutation images, which is sound when you are
+*searching* -- some other prefix is the image -- but is not a *refutation*, so
+the per-cube proofs never covered those branches and `[3,3]` and `[4,4]` could
+not be certified at all. Taking colour symmetry out of the cube set fixes it.
+Measured, not argued: the cube sets are byte-identical with and without it for
+`[3,4]`, `[4,5]` and `[3,5]`, and exactly double for `[3,3]` and `[4,4]`.
 
 ## Layout
 
@@ -421,6 +414,16 @@ engine with reversal symmetry disabled returned UNSAT in 3460 s. `vdw2` also
 found and verified a witness of its own at `n=73` (2416 s). Recorded in
 `vdw/crosscheck_a9.json`, `AGREES`. All five terms were refuted in three
 symmetry configurations.
+
+**This term was withheld for nearly two weeks**, and the reason is worth keeping.
+It was computed and cross-checked alongside the others, but the family
+gate that reproduces the published a(8) = 70 as an independent check on the
+method was started and killed without a verdict, so the term sat on disk marked
+withheld rather than claimed. The gate was run to completion on 2026-08-11 and
+passed: SAT at n = 69 with a verified witness, UNSAT at n = 70, both at j = 8,
+978.8 s for the pair (`vdw/validate_gate59.json`). A verification step that was
+defined and then not finished does not get waived retroactively because the
+answer looks right.
 
 ### A217236(4) = 84
 
