@@ -68,6 +68,8 @@ Establishing the next term `a(12)` needs two independent halves:
 | **lower bound** | a valid colouring of `[1, a(12)−1]` exists | a certificate — check it yourself, no solver involved |
 | **upper bound** | *no* valid colouring of `[1, a(12)]` exists | a SAT refutation — this is the half that needs auditing |
 
+[`PRINCIPLES.md`](PRINCIPLES.md) lists on one page what could still be wrong, and which test stops it.
+
 ## Verifying a lower bound yourself
 
 The certificate is a string over `{., 1, 2}`: `.` is a wildcard, `1` and `2`

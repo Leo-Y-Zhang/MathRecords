@@ -1,0 +1,40 @@
+# Principles
+Checked: 2026-12-24
+
+## Product principles
+- Five mixed van der Waerden numbers, each from both sides: a colouring anyone can check, and a proof that
+  one cell more is impossible.
+- None of the five was computed here first. The README names who was first, for each of them.
+- `python verify_all.py` checks every claim against the files beside it. What a missing tool kept it from
+  checking is counted in its last line.
+- The five are all that is claimed. Later terms in the b-files belong to others and are recorded as theirs.
+- A value is not claimed while one of its checks is unfinished; one term waited nearly two weeks for that.
+
+## Design principles
+- The checker of a colouring imports nothing but `sys` and knows only the definition:
+  `vdw/verify_certificate.py`.
+- The proofs are about the plain formula, without the shortcuts that make a search fast:
+  `base_formula` in `vdw/cube_certify.py`.
+- Every record names its formula by SHA-256, and a record about another formula counts for nothing:
+  `vdw/cube_exhaustive.py`.
+- Only the checker's own whole line `s VERIFIED` counts, and a failure is looked for first; its exit code
+  is not used: `vdw/cube_certify.py`.
+- Where the tools must be there, a skip is a failure: `--require-drat` in `.github/workflows/ci.yml`, with
+  both tools built from pinned sources.
+
+## Threat model
+Worth protecting: five numbers, and the statement that a machine checked their proofs. The danger is a
+mistake that looks proven: a formula that is not the problem, a case left out, a proof cut short.
+Left out on purpose: `maxvol/` is a closed thread that nothing depends on, and the bound in `ec/` (rank at
+least 7) is far from any record; its last step is numerical, as `ec/README.md` says.
+
+| What could go wrong | What stops it | Proof |
+| :-- | :-- | :-- |
+| The formula is not the problem; every proof is right and the number is wrong | Every clause of the five formulas, at 52 to 84 cells, is compared with the definition written out again | `tests/test_headline_formulas.py::test_every_clause_of_the_refuted_formula_follows_from_the_definition` |
+| The records are about another formula | They carry the SHA-256 of the formula built today | `tests/test_headline_formulas.py::test_the_committed_records_name_that_formula` |
+| One of the 23,851 cases is missing | The whole tree of cases is walked again; a gap is a counterexample | `tests/test_cube_exhaustive.py::test_a_truncated_record_cannot_cover_a_missing_branch` |
+| A proof cut short, or a failed check, is read as a pass | Whole status lines only; half a proof must fail | `tests/test_proof_verdicts.py::test_only_an_explicit_checker_verdict_certifies`, `tests/test_proof_verdicts.py::test_truncating_a_proof_rejects_it_and_hashes_the_actual_bytes` |
+| A colouring with a forbidden progression is accepted | Every start and every step is tried, also the last | `tests/test_certificate.py::test_ap_search_checks_later_starts_and_the_right_endpoint` |
+| README or paper quote a number the data does not hold | Sequences, colourings and proof counts are compared with the files | `verify_all.py::prose matches evidence` |
+| Somebody else's term is shown as ours | Every later row needs the OEIS line that credits it | `tests/test_bfile_provenance.py::test_a_term_credited_to_this_repositorys_author_is_reported` |
+| One case is recorded as VERIFIED and never was: the proofs were deleted, and CI proves only one case of each family again, always the same | nothing yet for the other 23,846 | OPEN: prove a new random sample every week, and replay it with a second checker beside drat-trim |
