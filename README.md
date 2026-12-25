@@ -499,3 +499,7 @@ them is his.
 The entries themselves are the live state; this paragraph is checked against
 them rather than remembered, and the way to check it is to search OEIS for the
 author name rather than to list the sequence ids from memory.
+
+## Licence
+
+Apache License 2.0, see [LICENSE](LICENSE): use it, change it and share it, also commercially, as long as the notices stay. [NOTICE](NOTICE) lists what the licence does not cover.
