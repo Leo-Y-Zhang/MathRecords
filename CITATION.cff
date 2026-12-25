@@ -22,7 +22,7 @@ date-released: "2026-09-16"
 doi: 10.5281/zenodo.22801469
 url: "https://doi.org/10.5281/zenodo.22801469"
 repository-code: "https://github.com/Leo-Y-Zhang/MathRecords"
-license-url: "https://github.com/Leo-Y-Zhang/MathRecords/blob/main/LICENSE"
+license: Apache-2.0
 keywords:
   - van der Waerden number
   - mixed van der Waerden number

@@ -1,0 +1,25 @@
+MathRecords - van der Waerden numbers and maximal volumes
+Copyright 2026 Leo Y. Zhang
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+Not covered: the paper (`paper/` and `PAPER.md`). It is Copyright 2026 Leo Y. Zhang, all rights
+reserved: read it, cite it, link to it.
+
+Not covered: material from the On-Line Encyclopedia of Integer Sequences
+(sequence names and earlier published terms in the b-files and `SUBMISSION_*.md`,
+most of them by T. Ahmed, and later terms by others, listed in
+`oeis_provenance.json`).
+It is (c) The OEIS Foundation Inc. and its contributors, licensed CC BY-SA 4.0
+<https://creativecommons.org/licenses/by-sa/4.0/>, and is used here under those
+terms.
+
+Not covered: `maxvol/mvref/` and `maxvol/maxvol_ref.json`, the tables of maximal-volume arrangements by R. H.
+Hardin, N. J. A. Sloane and W. D. Smith (February 1994,
+<http://neilsloane.com/maxvolumes/>). They belong to their authors and are here
+only so that the comparison with them can be repeated.
+
+Not covered: the typefaces embedded in the pictures in `docs/media/` (Newsreader,
+Copyright 2020 The Newsreader Project Authors; IBM Plex Mono, Copyright 2017 IBM
+Corp. with Reserved Font Name "Plex").
+They are under the SIL Open Font License 1.1 <https://openfontlicense.org>.

@@ -25,17 +25,17 @@ VDW = os.path.join(HERE, 'vdw')
 
 
 def copyright_holder():
-    """Read the author's name from LICENSE, the single place it is written down.
+    """Read the author's name from NOTICE, the single place it is written down.
 
     Deliberately not hardcoded. A name in a source file travels with every copied
-    snippet, so it lives in LICENSE alone and everything else derives it. That also
+    snippet, so it lives in NOTICE alone and everything else derives it. That also
     means there is exactly one place to change if it ever needs changing.
     """
     import re
-    lic = open(os.path.join(HERE, 'LICENSE'), encoding='utf-8').read()
-    m = re.search(r'Copyright \(c\) \d{4} (.+?)\. All rights reserved', lic)
+    lic = open(os.path.join(HERE, 'NOTICE'), encoding='utf-8').read()
+    m = re.search(r'^Copyright \d{4} (.+?)$', lic, re.M)
     if not m:
-        raise SystemExit('LICENSE has no parseable copyright line; refusing to '
+        raise SystemExit('NOTICE has no parseable copyright line; refusing to '
                          'guess the attribution for a submission')
     return m.group(1).strip()
 
