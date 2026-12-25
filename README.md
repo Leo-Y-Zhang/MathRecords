@@ -202,9 +202,12 @@ every cube's record must carry that formula's SHA-256. The committed
 `exhaustive_cert.json`, the 23,851 total above and the paper's certification
 table are then compared with the re-walk. None of that needs a solver. With
 `drat-trim` present each composition proof is also replayed, and with `kissat`
-as well a full run re-proves one recorded cube per family from scratch, the
-cheapest spending at most two wildcards. That is a spot-check of the pipeline,
-not a replay of the 23,851 proofs, which would take some 180 CPU-hours.
+as well a full run re-proves one recorded cube per family from scratch, drawn
+by chance from those that spend at most two wildcards and took at most a minute;
+every Sunday CI draws four per family. That is a sample, not a replay of the
+23,851 proofs, which would take some 180 CPU-hours. The proofs themselves were
+too large to keep: a record holds the size and the SHA-256 of its proof, and one
+without them, or with those of another cube, is refused.
 
 To regenerate the per-cube proofs, install `kissat` and `drat-trim` as described
 in [vdw/DRAT.md](vdw/DRAT.md), then run
