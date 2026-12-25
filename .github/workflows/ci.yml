@@ -12,6 +12,10 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Every Sunday four recorded cubes of each family, drawn by chance, are
+    # proved again from scratch: twenty of the 23,851 a week.
+    - cron: '23 6 * * 0'
 
 # Least privilege: these jobs only ever read the checkout. Declared
 # explicitly so the workflow keeps its own floor even if the repository
@@ -87,10 +91,9 @@ jobs:
   # never hide, or be hidden by, the solver-free verdict there.
   drat:
     runs-on: ubuntu-latest
-    # Measured on a GitHub runner: about a minute for the whole job (both tools
-    # built in 6 s, the gate with them in 48 s). A job still running at 15
-    # minutes has hung, not slowed down.
-    timeout-minutes: 15
+    # A cube takes 17 s on average and five minutes at most, on the machine that
+    # made the records: a few minutes for one of each family, ten on Sundays.
+    timeout-minutes: 45
     env:
       # drat-trim.c at this commit is the file vdw/DRAT.md pins by SHA-256;
       # the hash is checked below rather than trusted.
@@ -131,7 +134,7 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Re-check every claim, DRAT replays included
-        run: python verify_all.py --require-drat
+        run: python verify_all.py --require-drat --cubes ${{ github.event_name == 'schedule' && '4' || '1' }}
 
   # The gitleaks binary directly rather than gitleaks-action, and the whole
   # history rather than a diff. The action scans only the range

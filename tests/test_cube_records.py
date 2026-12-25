@@ -1,0 +1,83 @@
+import json
+import pathlib
+import shutil
+import subprocess
+import sys
+
+import pytest
+
+import verify_all
+
+GOOD = {'cube': [1, 2], 'verdict': 'VERIFIED', 'proof_bytes': 7, 'proof_sha256': 'ab' * 32, 'solve_s': 1.0, 'check_s': 1.0}
+
+
+def test_a_proved_record_is_sound():
+    assert verify_all.unsound([GOOD, {**GOOD, 'cube': [2, 1], 'proof_sha256': 'cd' * 32}]) == []
+
+
+@pytest.mark.parametrize('wrong', [
+    {'verdict': 'NOT_VERIFIED'}, {'verdict': None}, {'proof_bytes': 0}, {'proof_bytes': None}, {'proof_bytes': '7'}, {'proof_bytes': True},
+    {'proof_sha256': '0' * 64}, {'proof_sha256': ''}, {'proof_sha256': None}, {'proof_sha256': 'AB' * 32}, {'proof_sha256': 'ab' * 31},
+    {'proof_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'},
+    {'solve_s': None}, {'check_s': None}, {'check_s': '1'}, {'solve_s': -1}, {'solve_s': True}])
+def test_a_record_without_a_proof_behind_it_is_named(wrong):
+    assert verify_all.unsound([GOOD, {**GOOD, 'cube': [2, 1], 'proof_sha256': 'cd' * 32, **wrong}]) == [[2, 1]]
+
+
+def test_one_proof_cannot_stand_for_two_cubes():
+    assert verify_all.unsound([GOOD, {**GOOD, 'cube': [2, 1]}]) == [[2, 1]]
+    seen = set()
+    assert verify_all.unsound([GOOD], seen) == []
+    assert verify_all.unsound([GOOD], seen) == [[1, 2]], 'nor for two families'
+
+
+def test_a_new_proof_has_to_be_the_recorded_one():
+    new = {**GOOD, 'crlf_bytes': 9, 'crlf_sha256': 'cd' * 32}
+    assert verify_all.same_proof(new, GOOD)
+    assert verify_all.same_proof(new, {**GOOD, 'proof_bytes': 9, 'proof_sha256': 'cd' * 32}), 'recorded on Windows'
+    for wrong in ({'proof_bytes': 1}, {'proof_sha256': 'ef' * 32}, {'proof_bytes': 9}, {'proof_sha256': 'cd' * 32}):
+        assert not verify_all.same_proof(new, {**GOOD, **wrong})
+    assert not verify_all.same_proof({}, {})
+
+
+@pytest.mark.parametrize(('argv', 'expected'), [([], 1), (['--fast'], 1), (['--cubes', '4'], 4), (['--cubes=3'], 3)])
+def test_the_number_of_cubes(argv, expected):
+    assert verify_all.cubes_wanted(argv) == expected
+
+
+@pytest.mark.parametrize('argv', [['--cubes'], ['--cubes', '0'], ['--cubes=-3'], ['--cubes', 'x'], ['--cubes', '--fast']])
+def test_a_number_that_is_none_ends_the_run(argv):
+    with pytest.raises(SystemExit):
+        verify_all.cubes_wanted(argv)
+
+
+def test_the_whole_gate_refuses_the_hash_of_another_familys_proof(tmp_path):
+    root = pathlib.Path(verify_all.ROOT)
+    copy = tmp_path / 'copy'
+    shutil.copytree(root, copy, ignore=shutil.ignore_patterns('.git', '__pycache__', '.pytest_cache'))
+    (a, b) = (copy / 'vdw' / f'cube_run_{name}' / 'results.jsonl' for name in ('n52_j19_k8', 'n84_j4_k8'))
+    rows = a.read_text(encoding='ascii').splitlines()
+    other = json.loads(b.read_text(encoding='ascii').splitlines()[9])
+    rows[5] = json.dumps({**json.loads(rows[5]), 'proof_bytes': other['proof_bytes'], 'proof_sha256': other['proof_sha256']})
+    a.write_bytes(('\n'.join(rows) + '\n').encode())
+    r = subprocess.run([sys.executable, 'verify_all.py', '--fast'], cwd=copy, capture_output=True, text=True, encoding='utf-8')
+    assert r.returncode != 0
+    assert [line for line in r.stdout.splitlines() if '[FAIL]' in line and 'per-cube refutations recorded' in line], r.stdout[-2000:]
+
+
+@pytest.mark.parametrize('seq', sorted(verify_all.CLAIMS))
+def test_the_committed_records_are_sound(seq):
+    targets, _, j, n, _, _ = verify_all.CLAIMS[seq]
+    with open(f'{verify_all.VDW}/cube_run_n{n}_j{j}_k{verify_all.CUBE_DEPTH[seq]}/results.jsonl', encoding='ascii') as fh:
+        assert verify_all.unsound([json.loads(line) for line in fh]) == []
+
+
+def test_every_affordable_cube_can_be_drawn():
+    records = [{**GOOD, 'cube': [1, i], 'solve_s': i * 5} for i in range(1, 100)] + [{**GOOD, 'cube': [0, 0, 0, i]} for i in range(1, 9)]
+    seen = {tuple(r['cube']) for _ in range(400) for r in verify_all.draw(records, 3)}
+    assert seen == {tuple(r['cube']) for r in records if r['solve_s'] + r['check_s'] <= 300}
+    assert all(len({tuple(r['cube']) for r in verify_all.draw(records, 3)}) == 3 for _ in range(20))
+    assert verify_all.cannot_be_drawn(records) == sum(i * 5 + 1 > 300 for i in range(1, 100))
+    slow = [{**GOOD, 'solve_s': 900.0}, {**GOOD, 'cube': [2, 2], 'solve_s': 700.0}]
+    assert [r['cube'] for r in verify_all.draw(slow, 3)] == [[2, 2]], 'the cheapest when all are dear'
+    assert verify_all.draw([], 3) == []

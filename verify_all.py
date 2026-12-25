@@ -18,9 +18,12 @@ Usage:
     python verify_all.py --require-drat   # a missing kissat/drat-trim FAILS
                                           # instead of skipping (the CI job
                                           # that builds them runs this)
+    python verify_all.py --cubes 4        # prove four recorded cubes of every
+                                          # family again instead of one
 """
 import json
 import os
+import random
 import re
 import subprocess
 import sys
@@ -71,6 +74,9 @@ CUBE_DEPTH = {'A217058': 8, 'A217005': 8, 'A217007': 8, 'A217059': 8,
 # skips the one layer it exists to run would still come back green.
 REQUIRE_DRAT = False
 
+# How many recorded cubes of each family a full run proves again: --cubes N.
+PROVE_AGAIN = 1
+
 
 def check(name, ok, detail='', fail_detail=''):
     """`detail` is context shown either way; `fail_detail` only on failure.
@@ -106,6 +112,70 @@ def skip(name, detail=''):
 def run(cmd, cwd):
     r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
     return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+EMPTY_SHA256 = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+
+
+def unsound(records, seen=None):
+    """The cubes whose record has no proof behind it. The proofs are too large
+    to commit, so what is left of each is its size and its hash: a record
+    without a real one, or with the hash of another cube's proof, was never
+    checked, whatever its verdict says. `seen` holds the hashes of the other
+    families. Without its times a record could never be drawn, so it needs
+    them too."""
+    seen, bad = set() if seen is None else seen, []
+    for r in records:
+        size, sha = r.get('proof_bytes'), r.get('proof_sha256')
+        if (r.get('verdict') != 'VERIFIED' or type(size) is not int or size <= 0
+                or any(type(r.get(k)) not in (int, float) or r[k] < 0
+                       for k in ('solve_s', 'check_s'))
+                or not re.fullmatch('[0-9a-f]{64}', sha or '')
+                or sha in ('0' * 64, EMPTY_SHA256) or sha in seen):
+            bad.append(r.get('cube'))
+        seen.add(sha)
+    return bad
+
+
+PAYABLE_S = 300
+
+
+def cost(record):
+    return record['solve_s'] + record['check_s']
+
+
+def draw(records, count):
+    """Cubes to prove again, drawn by chance: nobody can know beforehand which
+    ones will be asked for. Every cube that took at most five minutes; when all
+    took longer, the cheapest."""
+    payable = [r for r in records if cost(r) <= PAYABLE_S]
+    if not payable:
+        return sorted(records, key=cost)[:1]
+    return random.SystemRandom().sample(payable, min(count, len(payable)))
+
+
+def cannot_be_drawn(records):
+    return sum(cost(r) > PAYABLE_S for r in records)
+
+
+def same_proof(new, recorded):
+    """Kissat is deterministic: the cube proved again gives the recorded proof
+    byte for byte, on Linux after its line ends are written as Windows does."""
+    old = recorded.get('proof_bytes'), recorded.get('proof_sha256')
+    return None not in old and old in (
+        (new.get('proof_bytes'), new.get('proof_sha256')),
+        (new.get('crlf_bytes'), new.get('crlf_sha256')))
+
+
+def cubes_wanted(argv):
+    """The N of --cubes N or --cubes=N; without it one."""
+    for i, a in enumerate(argv):
+        if a.split('=')[0] == '--cubes':
+            n = a[8:] if '=' in a else ''.join(argv[i + 1:i + 2])
+            if not n.isdecimal() or int(n) < 1:
+                sys.exit(f'--cubes needs a number of at least 1, not {n!r}')
+            return int(n)
+    return 1
 
 
 def section(t):
@@ -147,9 +217,10 @@ def others_terms(seq, jnew, provenance, author):
 
 
 def main():
-    global REQUIRE_DRAT
+    global REQUIRE_DRAT, PROVE_AGAIN
     fast = '--fast' in sys.argv
     REQUIRE_DRAT = '--require-drat' in sys.argv
+    PROVE_AGAIN = cubes_wanted(sys.argv[1:])
 
     section('standalone checkers self-test')
     rc, out = run([PY, 'verify_certificate.py', '--selftest'], VDW)
@@ -578,6 +649,7 @@ def main():
     have_trim = 'drat_trim' in tools
     have_both = have_trim and 'kissat' in tools
     rederived = {}
+    proofs = set()
     with tempfile.TemporaryDirectory(prefix='verify_all_cubes_') as tmp:
         for seq, (targets, published, jnew, value, wf, rf) in CLAIMS.items():
             k = CUBE_DEPTH[seq]
@@ -609,13 +681,15 @@ def main():
                     else:
                         torn += 1
             cubes = [tuple(r.get('cube') or ()) for r in recs]
-            not_ok = sum(1 for r in recs if r.get('verdict') != 'VERIFIED')
+            bad = unsound(recs, proofs)
+            not_ok = len(bad)
             dupes = len(cubes) - len(set(cubes))
             check(f'{seq}: all {len(recs)} per-cube refutations recorded '
-                  f'VERIFIED, one record per cube',
+                  f'VERIFIED, one record and one proof per cube',
                   bool(recs) and not torn and not not_ok and not dupes,
                   fail_detail=f'{torn} unparseable line(s), {not_ok} record(s) '
-                              f'not VERIFIED, {dupes} duplicate cube(s)')
+                              f'not VERIFIED or without a proof of their own, '
+                              f'{dupes} duplicate cube(s)')
 
             fresh_path = os.path.join(tmp, f'{seq}_exhaustive.json')
             cmd = ([PY, 'cube_exhaustive.py', '--n', str(value), '--j', str(jnew),
@@ -691,52 +765,48 @@ def main():
                 skip(f'{seq}: composition proof replayed under drat-trim',
                      'needs drat-trim')
 
-            # One recorded cube per family is re-proved from scratch by kissat
+            # Recorded cubes of each family are re-proved from scratch by kissat
             # and replayed under drat-trim, through cube_certify.py itself. Not
             # a replay of the evidence -- that is some 180 CPU-hours -- but a
-            # check that the recorded pipeline still turns this formula plus a
-            # recorded cube into a proof drat-trim accepts. Chosen by rule, not
-            # by hand: the cheapest recorded cube spending at most two
-            # wildcards. Spent wildcards are what make a cube easy, so this
-            # stays in the hard part of the split while keeping the proof to
-            # megabytes and the run to seconds.
+            # sample nobody can know beforehand, and the new proof has to be
+            # the recorded one byte for byte, so each draw checks its record.
             if fast:
                 continue
-            light = [r for r in recs if isinstance(r.get('cube'), list)
-                     and r['cube'].count(0) <= 2
-                     and 'solve_s' in r and 'check_s' in r]
-            if not light:
+            if bad:
                 check(f'{seq}: a recorded cube re-proved by kissat and replayed '
                       f'under drat-trim', False,
-                      fail_detail='no recorded cube spends at most two wildcards')
+                      fail_detail='the records above are not sound')
                 continue
-            pick = min(light, key=lambda r: (r['solve_s'] + r['check_s'],
-                                             r['cube']))
-            name = (f"{seq}: recorded cube {''.join(map(str, pick['cube']))} "
-                    f"re-proved by kissat and replayed under drat-trim")
-            if not have_both:
-                skip(name, 'needs kissat, drat-trim')
-                continue
-            cube_dir = os.path.join(tmp, f'{seq}_cube')
-            rc, out = run([PY, 'cube_certify.py', '--n', str(value),
-                           '--j', str(jnew), '--targets']
-                          + [str(t) for t in targets]
-                          + ['--k', str(k), '--workers', '1', '--timeout', '1200',
-                             '--only', ','.join(map(str, pick['cube'])),
-                             '--run-dir', cube_dir], VDW)
-            try:
-                with open(os.path.join(cube_dir, 'results.jsonl'),
-                          encoding='ascii') as fh:
-                    new = json.loads([ln for ln in fh if ln.strip()][-1])
-            except (OSError, ValueError, IndexError):
-                new = {}
-            check(name,
-                  rc == 0 and new.get('verdict') == 'VERIFIED'
-                  and new.get('formula_sha256') == pick.get('formula_sha256'),
-                  f"{new.get('proof_bytes', 0) / 1e6:.1f} MB proof, solve "
-                  f"{new.get('solve_s')} s, check {new.get('check_s')} s",
-                  fail_detail=f"verdict {new.get('verdict')}: "
-                              f"{out.strip()[-300:]}")
+            picks = draw(recs, PROVE_AGAIN)
+            for pick in picks:
+                label = ''.join(map(str, pick['cube']))
+                name = (f'{seq}: recorded cube {label} re-proved by kissat, '
+                        f'replayed under drat-trim, the recorded proof again')
+                if not have_both:
+                    skip(name, 'needs kissat, drat-trim')
+                    continue
+                cube_dir = os.path.join(tmp, f'{seq}_cube_{label}')
+                rc, out = run([PY, 'cube_certify.py', '--n', str(value),
+                               '--j', str(jnew), '--targets']
+                              + [str(t) for t in targets]
+                              + ['--k', str(k), '--workers', '1',
+                                 '--timeout', '1200',
+                                 '--only', ','.join(map(str, pick['cube'])),
+                                 '--run-dir', cube_dir], VDW)
+                try:
+                    with open(os.path.join(cube_dir, 'results.jsonl'),
+                              encoding='ascii') as fh:
+                        new = json.loads([ln for ln in fh if ln.strip()][-1])
+                except (OSError, ValueError, IndexError):
+                    new = {}
+                check(name,
+                      rc == 0 and not unsound([new]) and same_proof(new, pick)
+                      and new.get('formula_sha256') == pick.get('formula_sha256'),
+                      f"{new.get('proof_bytes', 0) / 1e6:.1f} MB proof, solve "
+                      f"{new.get('solve_s')} s, check {new.get('check_s')} s",
+                      fail_detail=f"verdict {new.get('verdict')}, recorded "
+                                  f"proof {same_proof(new, pick)}: "
+                                  f"{out.strip()[-300:]}")
 
     # The prose quotes these counts. Checked against the re-walk above rather
     # than against the committed certificates, so a stale certificate cannot
