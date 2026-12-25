@@ -70,7 +70,8 @@ python vdw/drat_certify.py --n 42 --j 7 --targets 3 4
 
 `verify_all.py` runs a short ladder across all five families, replays the
 composition proof of each of the five new upper bounds, and on a full run
-re-proves one recorded cube per family. **If the binaries are absent those skip
+re-proves one recorded cube per family, drawn by chance, and compares the new
+proof with the recorded size and hash. **If the binaries are absent those skip
 rather than fail** — a clean clone and the `gate` CI job both land there, and a
 missing tool is not a broken claim. The `drat` CI job builds both from pinned
 source and passes `--require-drat`, so there a missing tool is a failure.
@@ -116,7 +117,8 @@ for byte once its line endings are converted to CRLF: `proof_bytes` and
 `proof_sha256` in `cube_run_*/results.jsonl` were taken on Windows, where the
 proof file came out with CRLF line endings. Checked on 11 cubes across all five
 families. So a recorded hash can be reproduced on Linux, but only after that
-conversion.
+conversion. `cube_certify.py` therefore writes size and hash of both forms, and
+`verify_all.py` compares every cube it proves again with its record.
 
 ### drat-trim
 

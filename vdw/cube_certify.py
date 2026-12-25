@@ -149,11 +149,17 @@ def certify_cube(task):
             with open(proof, 'r+b') as fh:
                 fh.truncate(half)
             rec['negctl'] = f'proof truncated to {half} of {rec["proof_bytes"]} bytes'
-        h = hashlib.sha256()
+        # The committed records were made on Windows, where kissat writes CRLF.
+        # The same proof with those line endings, so that both can be compared.
+        h, crlf, crlf_bytes = hashlib.sha256(), hashlib.sha256(), 0
         with open(proof, 'rb') as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b''):
                 h.update(chunk)
+                windows = chunk.replace(b'\n', b'\r\n')
+                crlf.update(windows)
+                crlf_bytes += len(windows)
         rec['proof_sha256'] = h.hexdigest()
+        rec['crlf_bytes'], rec['crlf_sha256'] = crlf_bytes, crlf.hexdigest()
 
         t0 = time.time()
         try:
