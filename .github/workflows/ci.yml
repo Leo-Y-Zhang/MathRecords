@@ -91,7 +91,7 @@ jobs:
   # never hide, or be hidden by, the solver-free verdict there.
   drat:
     runs-on: ubuntu-latest
-    # A cube takes 17 s on average and five minutes at most, on the machine that
+    # A cube takes 24 s on average and five minutes at most, on the machine that
     # made the records: a few minutes for one of each family, ten on Sundays.
     timeout-minutes: 45
     env:

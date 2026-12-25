@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,8 @@ def test_a_proved_record_is_sound():
     {'verdict': 'NOT_VERIFIED'}, {'verdict': None}, {'proof_bytes': 0}, {'proof_bytes': None}, {'proof_bytes': '7'}, {'proof_bytes': True},
     {'proof_sha256': '0' * 64}, {'proof_sha256': ''}, {'proof_sha256': None}, {'proof_sha256': 'AB' * 32}, {'proof_sha256': 'ab' * 31},
     {'proof_sha256': 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'},
-    {'solve_s': None}, {'check_s': None}, {'check_s': '1'}, {'solve_s': -1}, {'solve_s': True}])
+    {'solve_s': None}, {'check_s': None}, {'check_s': '1'}, {'solve_s': -1}, {'solve_s': True},
+    {'solve_s': float('nan')}, {'check_s': float('nan')}, {'solve_s': float('inf')}])
 def test_a_record_without_a_proof_behind_it_is_named(wrong):
     assert verify_all.unsound([GOOD, {**GOOD, 'cube': [2, 1], 'proof_sha256': 'cd' * 32, **wrong}]) == [[2, 1]]
 
@@ -38,6 +40,36 @@ def test_a_new_proof_has_to_be_the_recorded_one():
     for wrong in ({'proof_bytes': 1}, {'proof_sha256': 'ef' * 32}, {'proof_bytes': 9}, {'proof_sha256': 'cd' * 32}):
         assert not verify_all.same_proof(new, {**GOOD, **wrong})
     assert not verify_all.same_proof({}, {})
+
+
+def records(seq):
+    _, _, j, n, _, _ = verify_all.CLAIMS[seq]
+    with open(f'{verify_all.VDW}/cube_run_n{n}_j{j}_k{verify_all.CUBE_DEPTH[seq]}/results.jsonl', encoding='ascii') as fh:
+        return [json.loads(line) for line in fh]
+
+
+@pytest.mark.parametrize(('answer', 'expected'), [({}, ('10 passed', '0 failed')), ({'proof_sha256': 'ab' * 32}, ('0 passed', '10 failed'))])
+def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, answer, expected):
+    """main itself, two cubes of each family, with a prover that answers every cube with the record on file, then with another proof."""
+    def prover(cmd, cwd):
+        if '--only' in cmd:
+            seq = next(s for s, c in verify_all.CLAIMS.items() if str(c[3]) == cmd[cmd.index('--n') + 1])
+            cube = [int(x) for x in cmd[cmd.index('--only') + 1].split(',')]
+            out = pathlib.Path(cmd[cmd.index('--run-dir') + 1])
+            out.mkdir()
+            (out / 'results.jsonl').write_text(json.dumps({**next(r for r in records(seq) if r['cube'] == cube), **answer}))
+        return 0, ''
+    tool = tmp_path / 'tool'
+    tool.touch()
+    passed, failed = [], []
+    for name, value in {'run': prover, '_pass': passed, '_fail': failed, '_skip': [], 'REQUIRE_DRAT': False, 'PROVE_AGAIN': 1}.items():
+        monkeypatch.setattr(verify_all, name, value)
+    monkeypatch.setattr(sys, 'argv', ['verify_all.py', '--cubes', '2'])
+    monkeypatch.setenv('KISSAT', str(tool))
+    monkeypatch.setenv('DRAT_TRIM', str(tool))
+    verify_all.main()
+    again = [sum('the recorded proof again' in name for name in names) for names in (passed, failed)]
+    assert (f'{again[0]} passed', f'{again[1]} failed') == expected
 
 
 @pytest.mark.parametrize(('argv', 'expected'), [([], 1), (['--fast'], 1), (['--cubes', '4'], 4), (['--cubes=3'], 3)])
@@ -67,9 +99,23 @@ def test_the_whole_gate_refuses_the_hash_of_another_familys_proof(tmp_path):
 
 @pytest.mark.parametrize('seq', sorted(verify_all.CLAIMS))
 def test_the_committed_records_are_sound(seq):
-    targets, _, j, n, _, _ = verify_all.CLAIMS[seq]
-    with open(f'{verify_all.VDW}/cube_run_n{n}_j{j}_k{verify_all.CUBE_DEPTH[seq]}/results.jsonl', encoding='ascii') as fh:
-        assert verify_all.unsound([json.loads(line) for line in fh]) == []
+    assert verify_all.unsound(records(seq)) == []
+    assert verify_all.too_slow(records(seq)) == []
+
+
+def test_a_long_time_needs_a_large_proof():
+    """900 s took a cube out of the draw for good, whatever its proof."""
+    large = {**GOOD, 'proof_bytes': 300_000_000, 'solve_s': 900.0}
+    invented = {**large, 'cube': [2, 1], 'proof_bytes': 80_000_000}
+    assert verify_all.too_slow([large, invented, {**invented, 'solve_s': 200.0}]) == [[2, 1]]
+
+
+def test_the_number_of_cubes_never_drawn_is_the_one_written_down():
+    never = sum(verify_all.cannot_be_drawn(records(seq)) for seq in verify_all.CLAIMS)
+    root = pathlib.Path(verify_all.ROOT)
+    for name, sentence in (('README.md', r'the (\d+) cubes that took\s+more than five minutes are never drawn'),
+                           ('PRINCIPLES.md', r'the (\d+) that took over five minutes never')):
+        assert re.findall(sentence, (root / name).read_text(encoding='utf-8')) == [str(never)], name
 
 
 def test_every_affordable_cube_can_be_drawn():
