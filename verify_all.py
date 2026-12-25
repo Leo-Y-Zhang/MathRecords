@@ -122,13 +122,13 @@ def unsound(records, seen=None):
     to commit, so what is left of each is its size and its hash: a record
     without a real one, or with the hash of another cube's proof, was never
     checked, whatever its verdict says. `seen` holds the hashes of the other
-    families. Without its times a record could never be drawn, so it needs
-    them too."""
+    families. Without real times a record could never be drawn, so it needs
+    them too; NaN and Infinity are numbers to json."""
     seen, bad = set() if seen is None else seen, []
     for r in records:
         size, sha = r.get('proof_bytes'), r.get('proof_sha256')
         if (r.get('verdict') != 'VERIFIED' or type(size) is not int or size <= 0
-                or any(type(r.get(k)) not in (int, float) or r[k] < 0
+                or any(type(r.get(k)) not in (int, float) or not 0 <= r[k] < float('inf')
                        for k in ('solve_s', 'check_s'))
                 or not re.fullmatch('[0-9a-f]{64}', sha or '')
                 or sha in ('0' * 64, EMPTY_SHA256) or sha in seen):
@@ -142,6 +142,14 @@ PAYABLE_S = 300
 
 def cost(record):
     return record['solve_s'] + record['check_s']
+
+
+def too_slow(records):
+    """The cubes whose time their proof is too small for. A long time takes a
+    cube out of the draw, so an invented one would hide its record for good.
+    The slowest record on file took a second for 0.39 MB, so 0.3 MB is the
+    limit. Only for records on file: a busy machine may prove one slower."""
+    return [r.get('cube') for r in records if cost(r) > 1 + r['proof_bytes'] / 300_000]
 
 
 def draw(records, count):
@@ -681,14 +689,15 @@ def main():
                     else:
                         torn += 1
             cubes = [tuple(r.get('cube') or ()) for r in recs]
-            bad = unsound(recs, proofs)
+            bad = unsound(recs, proofs) or too_slow(recs)
             not_ok = len(bad)
             dupes = len(cubes) - len(set(cubes))
             check(f'{seq}: all {len(recs)} per-cube refutations recorded '
                   f'VERIFIED, one record and one proof per cube',
                   bool(recs) and not torn and not not_ok and not dupes,
                   fail_detail=f'{torn} unparseable line(s), {not_ok} record(s) '
-                              f'not VERIFIED or without a proof of their own, '
+                              f'not VERIFIED, without a proof of their own or '
+                              f'with a time that proof is too small for, '
                               f'{dupes} duplicate cube(s)')
 
             fresh_path = os.path.join(tmp, f'{seq}_exhaustive.json')
