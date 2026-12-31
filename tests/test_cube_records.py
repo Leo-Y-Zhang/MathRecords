@@ -124,7 +124,7 @@ def test_what_the_draw_covers_is_what_is_written_down():
     invented = next(x for x in range(1, 1000) if (1 - x / max(sizes)) ** (4 * 52) < 0.05)
     root = pathlib.Path(verify_all.ROOT)
     for name, sentence, numbers in (
-            ('README.md', r'every one is\s+drawn after some (\d+) years, and the (\d+) cubes that took\s+more than five minutes are never drawn', [265, sum(never)]),
+            ('README.md', r'every one is\s+drawn after some (\d+) years, and the (\d+) cubes that took more than five minutes\s+are never drawn', [265, sum(never)]),
             ('PRINCIPLES.md', r'waits (\d+) to (\d+) years on average, all are drawn after about (\d+), and the (\d+) that took over five minutes never', [*waits, 265, sum(never)]),
             ('PRINCIPLES.md', r'with (\d+) invented in one family, a year finds one of them with 95 per cent', [invented])):
         assert re.search(sentence, (root / name).read_text(encoding='utf-8')).groups() == tuple(map(str, numbers)), name

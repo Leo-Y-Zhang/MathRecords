@@ -180,8 +180,8 @@ On Linux `sh tools/build_proof_tools.sh DIR` builds the three from pinned
 upstream source; `vdw/DRAT.md` covers Windows, without administrator rights, and
 the text-mode trap there that silently truncates a proof. The `drat` job in
 `.github/workflows/ci.yml` uses the same script and runs
-`python verify_all.py --require-drat`, under
-which a missing tool is a failure rather than a skip. The staging-folder
+`python verify_all.py --require-drat`, under which a missing tool is a failure
+rather than a skip. The staging-folder
 sections want a local `OEIS-upload` directory, which is a one-person workbench,
 deliberately never committed, and absent on a CI runner by design. Everything
 else runs from a bare clone, **including `cube_certify.py`'s own verdict
@@ -207,9 +207,9 @@ table are then compared with the re-walk. None of that needs a solver. With
 as well a full run re-proves one recorded cube per family from scratch, drawn
 by chance, and the new proof has to have the size and the SHA-256 of the recorded
 one; every Sunday CI draws four per family. That is a sample, not a replay of the
-23,851 proofs, which would take some 180 CPU-hours: at that pace every one is
-drawn after some 265 years, and the 213 cubes that took
-more than five minutes are never drawn. The proofs themselves were too large to
+23,851 proofs, which would take some 180 CPU-hours. At four a week every one is
+drawn after some 265 years, and the 213 cubes that took more than five minutes
+are never drawn. The proofs themselves were too large to
 keep: a record without the size and hash of a proof, or with those of another
 cube, is refused.
 
