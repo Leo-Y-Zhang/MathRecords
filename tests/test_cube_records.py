@@ -49,18 +49,27 @@ def records(seq):
         return [json.loads(line) for line in fh]
 
 
-@pytest.mark.parametrize(('answer', 'expected'), [({}, ('10 passed', '0 failed')), ({'proof_sha256': 'ab' * 32}, ('0 passed', '10 failed')),
-                                                  ({'checked_by': 'drat-trim'}, ('0 passed', '10 failed'))])
-def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, answer, expected):
+@pytest.mark.parametrize(('by', 'answer', 'cubes', 'others'), [
+    ('drat-trim and cake_lpr', {}, (10, 0), (20, 0)), ('drat-trim and cake_lpr', {'proof_sha256': 'ab' * 32}, (0, 10), (20, 0)),
+    ('drat-trim', {}, (0, 10), (0, 20))])
+def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, by, answer, cubes, others):
     """main itself, two cubes of each family, with a prover that answers every cube with the record on file, then with another proof,
-    then with one that the second checker was not asked about."""
+    then with proofs that the second checker was not asked about: those of the ladder (15) and of the compositions (5) are refused as well."""
     def prover(cmd, cwd):
+        def after(flag):
+            return cmd[cmd.index(flag) + 1]
+        import drat_certify     # verify_all.main has put its folder on the path
+        if '--ladder' in cmd:
+            return 0, json.dumps([{'j': j, 'n': n, 'verdict': 'VERIFIED', 'checked_by': by} for n, j in drat_certify.rungs_for(after('--seq'), after('--ladder'))])
+        if '--cubes' in cmd:
+            cert = json.loads(pathlib.Path(after('--cubes')).with_name('exhaustive_cert.json').read_text(encoding='ascii'))
+            pathlib.Path(after('--out')).write_text(json.dumps({**cert, 'tail': {**cert['tail'], 'checked_by': by}}))
         if '--only' in cmd:
-            seq = next(s for s, c in verify_all.CLAIMS.items() if str(c[3]) == cmd[cmd.index('--n') + 1])
-            cube = [int(x) for x in cmd[cmd.index('--only') + 1].split(',')]
-            out = pathlib.Path(cmd[cmd.index('--run-dir') + 1])
+            seq = next(s for s, c in verify_all.CLAIMS.items() if str(c[3]) == after('--n'))
+            cube = [int(x) for x in after('--only').split(',')]
+            out = pathlib.Path(after('--run-dir'))
             out.mkdir()
-            (out / 'results.jsonl').write_text(json.dumps({**next(r for r in records(seq) if r['cube'] == cube), 'checked_by': 'drat-trim and cake_lpr', **answer}))
+            (out / 'results.jsonl').write_text(json.dumps({**next(r for r in records(seq) if r['cube'] == cube), 'checked_by': by, **answer}))
         return 0, ''
     tool = tmp_path / 'tool'
     tool.touch()
@@ -71,8 +80,10 @@ def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, 
     for name in ('KISSAT', 'DRAT_TRIM', 'CAKE_LPR'):
         monkeypatch.setenv(name, str(tool))
     verify_all.main()
-    again = [sum('the recorded proof again' in name for name in names) for names in (passed, failed)]
-    assert (f'{again[0]} passed', f'{again[1]} failed') == expected
+    def count(*words):
+        return tuple(sum(any(word in name for word in words) for name in names) for names in (passed, failed))
+    assert count('the recorded proof again') == cubes
+    assert count('refutation is machine-checked', 'composition proof replayed') == others
 
 
 @pytest.mark.parametrize(('argv', 'expected'), [([], 1), (['--fast'], 1), (['--cubes', '4'], 4), (['--cubes=3'], 3)])

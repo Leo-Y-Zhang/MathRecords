@@ -73,11 +73,11 @@ jobs:
       - name: Replay the cheap published values through the engine
         run: python vdw/vdw_validate.py quick Cadical195
 
-  # The same gate with the two binaries it otherwise skips for. On a bare
+  # The same gate with the three binaries it otherwise skips for. On a bare
   # runner every DRAT replay in verify_all.py is SKIPPED, so the layer that
   # turns "a solver said UNSAT" into "drat-trim checked a proof" ran on no
-  # machine but the author's. This job builds both tools from pinned upstream
-  # source and runs the gate with --require-drat, under which a missing tool
+  # machine but the author's. This job builds them from pinned upstream
+  # files and runs the gate with --require-drat, under which a missing tool
   # fails instead of skipping: here a skip could only mean the build broke.
   #
   # What it replays: the short refutation ladder (a(0)..a(6) of A217058 and
