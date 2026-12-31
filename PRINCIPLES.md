@@ -13,14 +13,14 @@ Checked: 2026-12-31
 ## Design principles
 - The checker of a colouring imports nothing but `sys` and knows only the definition:
   `vdw/verify_certificate.py`.
+- No program here asks oeis.org, whose `robots.txt` closes searches, drafts and histories to programs: the
+  watcher reads the OEIS's own daily export, `tools/oeis_campaign_watch.py`.
 - The proofs are about the plain formula, without the shortcuts that make a search fast:
   `base_formula` in `vdw/cube_certify.py`.
 - Every record names its formula by SHA-256, and a record about another formula counts for nothing:
   `vdw/cube_exhaustive.py`.
 - Only the checker's own whole line `s VERIFIED` counts, and a failure is looked for first; its exit code
   is not used: `vdw/cube_certify.py`.
-- No program here asks oeis.org, whose `robots.txt` closes searches, drafts and histories to programs: the
-  watcher reads the OEIS's own daily export, `tools/oeis_campaign_watch.py`.
 - Where the tools must be there, a skip is a failure: `--require-drat` in `.github/workflows/ci.yml`, with
   both tools built from pinned sources.
 
