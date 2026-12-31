@@ -1,16 +1,16 @@
 """Watch every OEIS submission in the campaign, not just the first. Read-only.
 
-    python tools/oeis_campaign_watch.py [--interval 3600] [--max-hours 720]
+    python tools/oeis_campaign_watch.py [--interval 86400] [--max-hours 720]
                                         [--staging DIR]
 
 What it does each cycle, for every target marked "live":
 
-  * reads the public b-file; a last line of "<index> <value>" means that term
-    is published, so the submission was approved;
-  * reads the public draft page and tracks its highest version number, so an
-    editor's comment or edit is noticed within one interval. A whole-page hash
-    CANNOT be used here: oeis.org embeds a per-request Cloudflare token, so the
-    digest changes on every single poll and reports an editor who never acted;
+  * reads the entry from the OEIS's own export, github.com/oeis/oeisdata, which
+    is renewed about once a day. oeis.org itself is not asked: its robots.txt
+    keeps scripts out of /search, /draft and /history. So this sees what is
+    published, not what an editor says about a draft;
+  * a term a(idx) = val in it means that the submission was approved;
+  * a higher revision number than last time means that the entry was changed;
   * on approval writes a loud "<seq> APPROVED - READ ME.txt" in the home
     directory naming what to submit next, then KEEPS RUNNING for the rest.
 
@@ -43,10 +43,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DEFAULT_STAGING = Path.home() / "OEIS-upload"
-UA = {"User-Agent": "Mozilla/5.0"}
-VERSION = re.compile(
-    r"#(\d+)</a> by <a[^>]*>([^<]+)</a> at "
-    r"([A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} [\d:]{8} E[SD]T \d{4})")
+UA = {"User-Agent": "MathRecords-oeis-watch/1.0"}
+EXPORT = "https://raw.githubusercontent.com/oeis/oeisdata/main/seq/{}/{}.seq"
 LOG: list[str] = []
 
 
@@ -62,6 +60,19 @@ def get(url: str, timeout: int = 45) -> str | None:
     except Exception as exc:  # noqa: BLE001 - a failed poll must never kill the watcher
         LOG.append(f"    fetch failed {url.rsplit('/', 1)[-1]}: {exc}")
         return None
+
+
+def read_entry(seq: str, text: str) -> tuple[int, str, dict[int, int]]:
+    """(revision, its date, the terms by index) of an entry in the export's
+    format: %I number and revision, %S %T %U the data, %O the first index."""
+    line = {tag: rest.strip() for tag, name, rest in
+            re.findall(r"^%(\w) (A\d{6})(.*)$", text, re.M) if name == seq}
+    revision = re.match(r"#(\d+) (.+)", line.get("I", ""))
+    offset = re.match(r"-?\d+", line.get("O", ""))
+    data = [int(x) for tag in "STU" for x in line.get(tag, "").split(",") if x.strip()]
+    if not (revision and offset and data):
+        raise ValueError(f"not the entry of {seq}")
+    return int(revision[1]), revision[2], dict(enumerate(data, int(offset[0])))
 
 
 def read_targets(targets_file: Path, previous: list[dict] | None) -> list[dict]:
@@ -82,9 +93,8 @@ def read_targets(targets_file: Path, previous: list[dict] | None) -> list[dict]:
 
 
 def load_versions(path: Path) -> dict[str, tuple]:
-    """Draft versions seen in an earlier run. Without this a restart re-baselines
-    every draft, so an editor who acts across the gap is never reported -- the
-    one thing this watcher exists to catch."""
+    """Revisions seen in an earlier run. Without this a restart re-baselines
+    every entry, so a change made across the gap is never reported."""
     try:
         return {k: tuple(v) for k, v in
                 json.loads(path.read_text(encoding="utf-8")).items()}
@@ -118,7 +128,7 @@ def announce(t: dict, targets: list[dict], staging: Path) -> None:
                     for q in queued) or "  (nothing left - the campaign is complete)"
     (Path.home() / f"{t['seq']} APPROVED - READ ME.txt").write_text(
         f"{t['seq']} a({t['idx']}) = {t['val']} HAS BEEN APPROVED AND PUBLISHED.\n\n"
-        f"Detected {stamp()} by oeis_campaign_watch.py from the public b-file.\n\n"
+        f"Detected {stamp()} by oeis_campaign_watch.py from the OEIS's daily export.\n\n"
         "STILL TO GO:\n" + nxt + "\n\n"
         "Before pasting anything, from the MathRecords checkout:\n"
         "  1. python verify_all.py                  (must exit 0)\n"
@@ -136,7 +146,7 @@ def announce(t: dict, targets: list[dict], staging: Path) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--interval", type=int, default=3600, help="seconds between polls")
+    ap.add_argument("--interval", type=int, default=86400, help="seconds between polls")
     ap.add_argument("--max-hours", type=float, default=720.0, help="stop after this long")
     ap.add_argument("--staging", type=Path, default=DEFAULT_STAGING)
     args = ap.parse_args()
@@ -150,9 +160,9 @@ def main() -> int:
     LOG.append(f"[{stamp()}] campaign watch started, every {args.interval}s for "
                f"{args.max_hours:.0f}h. Read-only; submits nothing.")
     if versions:
-        LOG.append(f"[{stamp()}] resuming from versions seen by an earlier run: "
+        LOG.append(f"[{stamp()}] resuming from revisions seen by an earlier run: "
                    + ", ".join(f"{s} #{v[0]}" for s, v in sorted(versions.items()))
-                   + " -- an editor acting across a restart is still reported")
+                   + " -- a change across a restart is still reported")
     write_status(targets, status_file)
 
     while time.time() < deadline:
@@ -163,29 +173,27 @@ def main() -> int:
             if not t.get("live") or t.get("approved"):
                 continue
             seq = t["seq"]
-            body = get(f"https://oeis.org/{seq}/b{seq[1:]}.txt")
-            if body:
-                rows = [ln.strip() for ln in body.strip().splitlines() if ln.strip()]
-                last = rows[-1] if rows else ""
-                LOG.append(f"[{stamp()}] {seq} b-file last line: {last!r}")
-                if last.split()[:2] == [str(t["idx"]), str(t["val"])]:
-                    LOG.append(f"[{stamp()}] *** {seq} APPROVED: "
-                               f"a({t['idx']}) = {t['val']} ***")
-                    t["approved"] = True
-                    announce(t, targets, args.staging)
-                    targets_file.write_text(json.dumps(targets, indent=1), encoding="utf-8")
-                    continue
-            draft = get(f"https://oeis.org/draft/{seq}")
-            if draft:
-                vers = VERSION.findall(draft)
-                if vers:
-                    top = max(vers, key=lambda v: int(v[0]))
-                    seen = versions.get(seq)
-                    if seen is not None and int(top[0]) > int(seen[0]):
-                        LOG.append(f"[{stamp()}] {seq} EDITOR ACTED: new version "
-                                   f"#{top[0]} by {top[1]} at {top[2]} -- read "
-                                   f"https://oeis.org/draft/{seq} and reply TODAY")
-                    versions[seq] = top
+            body = get(EXPORT.format(seq[:4], seq))
+            if not body:
+                continue
+            try:
+                revision, day, terms = read_entry(seq, body)
+            except ValueError as exc:
+                LOG.append(f"[{stamp()}] {exc}")
+                continue
+            LOG.append(f"[{stamp()}] {seq} revision #{revision}, "
+                       f"a({t['idx']}) = {terms.get(t['idx'], 'not published')}")
+            seen = versions.get(seq)
+            if seen is not None and revision > int(seen[0]):
+                LOG.append(f"[{stamp()}] {seq} ENTRY CHANGED: revision #{revision} "
+                           f"of {day} -- read https://oeis.org/{seq}")
+            versions[seq] = (revision, day)
+            if terms.get(t["idx"]) == t["val"]:
+                LOG.append(f"[{stamp()}] *** {seq} APPROVED: "
+                           f"a({t['idx']}) = {t['val']} ***")
+                t["approved"] = True
+                announce(t, targets, args.staging)
+                targets_file.write_text(json.dumps(targets, indent=1), encoding="utf-8")
 
         versions_file.write_text(
             json.dumps({s: list(v) for s, v in versions.items()}, indent=1),
