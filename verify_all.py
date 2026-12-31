@@ -224,9 +224,9 @@ def others_terms(seq, jnew, provenance, author):
     return rows, problems
 
 
-# A217058(12) = 57, with or without a link, with or without = w(...), or as a table row.
+# A217058(12) = 57 or A217058 a(12) = 57, with or without a link, with or without = w(...), or as a table row.
 STATED_VALUE = re.compile(
-    r'(?P<seq>A\d{6})(?:\]\([^)]*\))?(?: \| `a)?\((?P<index>\d+)\)\s*=\s*'
+    r'(?P<seq>A\d{6})(?:\]\([^)]*\))?(?: (?:\| )?`?a)?\((?P<index>\d+)\)\s*=\s*'
     r'(?:w\([^)]*\)(?:\s*=\s*|` \| \*\*))?(?P<value>\d+)')
 
 
@@ -372,7 +372,7 @@ def main():
             continue
         text = open(p, encoding='utf-8').read()
         found, wrong = stated_values(text)
-        check(f'{doc}: every value it states for one of the five terms is the claimed one',
+        check(f'{doc}: each of the five values is right beside its sequence, in its theorem and at the end of its proof',
               found >= len(CLAIMS) and not wrong, f'{found} statements',
               '; '.join(wrong) or f'only {found} statements found')
         for seq, (targets, published, jnew, value, wf, rf) in CLAIMS.items():

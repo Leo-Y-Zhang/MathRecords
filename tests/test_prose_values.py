@@ -37,7 +37,9 @@ def test_a_wrong_value_is_noticed_wherever_it_stands():
     '**[A217058](https://oeis.org/A217058)(12) = 58**',
     'A217005(19) = w(21; 2^19, 3, 3) = 53',
     '| A217236 | `a(4) = w(6; 2^4, 4, 5)` | **85** |',
-    'A217059(9)\n= 75'])
+    'A217059(9)\n= 75',
+    'A217059 a(9) = 75',
+    'A217059 `a(9) = 75`'])
 def test_all_ways_of_writing_a_value_are_read(text):
     assert verify_all.stated_values(text)[0] == 1
     assert len(verify_all.stated_values(text)[1]) == 1
