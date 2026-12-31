@@ -8,9 +8,10 @@ and an absence is exactly what a buggy solver reports.
 
 This closes that half. It builds the CNF, has a standalone solver emit an ASCII
 DRAT proof of unsatisfiability, and has `drat-trim` replay that proof against the
-formula. What is then trusted is `drat-trim` plus the claim that the CNF says
-what the definition says -- and that second half is already audited exhaustively
-and in both directions by `encoding_audit.py`.
+formula, and after it `cake_lpr`, a checker that is itself proved correct, where
+that is installed. What is then trusted is the checker plus the claim that the
+CNF says what the definition says -- and that second half is already audited
+exhaustively and in both directions by `encoding_audit.py`.
 
 **Symmetry breaking is OFF here on purpose.** The certificate then covers the raw
 encoding, so the reversal-symmetry lex-leader argument -- the one piece of new
@@ -49,6 +50,10 @@ from vdw4 import build  # noqa: E402  (after the path insert, by necessity)
 
 TOOLS_MISSING = 3
 
+# In megabytes; its own default is 4 GB for each. The slowest cube here, a proof
+# of 657 MB, passed with half of this heap.
+CAKE_LPR_MEMORY = '--CML_HEAP_SIZE=2048', '--CML_STACK_SIZE=1024'
+
 # Published terms, used only by --rung/--ladder for convenience at the command
 # line. verify_all.py does NOT read this: it passes n, j and targets explicitly
 # from its own CLAIMS, so there is one source of truth. The gate additionally
@@ -71,6 +76,9 @@ FAMILIES = {
 def find_tools(kissat=None, drat_trim=None):
     """Locate the two binaries, or return what is missing.
 
+    The second checker, cake_lpr, is found through CAKE_LPR or PATH and never
+    reported as missing: without it drat-trim checks alone.
+
     Explicit argument, then environment, then PATH. No absolute path from any
     one machine is baked in: this repository is public, and a hardcoded build
     directory is both useless to a reader and a detail about someone's disk.
@@ -79,15 +87,58 @@ def find_tools(kissat=None, drat_trim=None):
     missing = []
     for key, explicit, env, exe in (
             ('kissat', kissat, 'KISSAT', 'kissat'),
-            ('drat_trim', drat_trim, 'DRAT_TRIM', 'drat-trim')):
+            ('drat_trim', drat_trim, 'DRAT_TRIM', 'drat-trim'),
+            ('cake_lpr', None, 'CAKE_LPR', 'cake_lpr')):
         path = explicit or os.environ.get(env) or shutil.which(exe)
         if path and os.path.exists(path):
             found[key] = path
         elif path and shutil.which(path):
             found[key] = shutil.which(path)
-        else:
+        elif key != 'cake_lpr':
             missing.append(exe)
     return found, missing
+
+
+def replay(tools, formula, proof, timeout=None):
+    """Have a proof checked. Returns the verdict, by whom, and what was said
+    when it is no pass.
+
+    drat-trim goes first. Where cake_lpr is there, drat-trim also writes down
+    the reasons of every step (LRAT), and cake_lpr checks those against the
+    formula itself. It is proved correct in HOL4 down to its machine code
+    (CakeML), so a false proof that drat-trim lets through ends here. Both have
+    to accept.
+
+    Only a checker's own whole verdict line counts, not its exit code, which has
+    meant different things across builds. Failure is looked for first: a comment
+    that merely contains "s VERIFIED" must never turn a failed replay into a
+    pass."""
+    cake, lrat = tools.get('cake_lpr'), proof + '.lrat'
+
+    def ask(*command):
+        run = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+        out = run.stdout or ''
+        return {line.strip() for line in out.splitlines()}, (out + (run.stderr or '')).strip()[-400:]
+
+    by = 'drat-trim'
+    try:
+        status, said = ask(tools['drat_trim'], formula, proof, *(['-L', lrat] if cake else []))
+        if 's NOT VERIFIED' in status:
+            verdict = 'NOT_VERIFIED'
+        elif 's VERIFIED' in status:
+            verdict = 'VERIFIED'
+        else:
+            verdict = 'SOLVER_ERROR'
+        if cake and verdict == 'VERIFIED':
+            by = 'drat-trim and cake_lpr'
+            status, said = ask(cake, *CAKE_LPR_MEMORY, formula, lrat)
+            if status != {'s VERIFIED UNSAT'}:
+                verdict, said = 'NOT_VERIFIED', f'cake_lpr: {said}'
+    finally:
+        if os.path.exists(lrat):
+            os.remove(lrat)
+    rec = {'verdict': verdict, 'checked_by': by}
+    return rec if verdict == 'VERIFIED' else {**rec, 'detail': said}
 
 
 def write_dimacs(cnf, nvars, path):
@@ -150,28 +201,10 @@ def certify(n, j, targets, tools, workdir, timeout=None):
 
     t0 = time.time()
     try:
-        chk = subprocess.run([tools['drat_trim'], formula, proof],
-                             capture_output=True, text=True, timeout=timeout)
+        rec.update(replay(tools, formula, proof, timeout))
     except subprocess.TimeoutExpired:
-        rec.update(verdict='TIMEOUT', check_s=round(time.time() - t0, 1))
-        return rec
+        rec['verdict'] = 'TIMEOUT'
     rec['check_s'] = round(time.time() - t0, 1)
-
-    out = chk.stdout or ''
-    # Match the checker's own verdict line, not its exit code: drat-trim reports
-    # 's VERIFIED' on stdout and its exit status has meant different things
-    # across builds. Whole status lines only, failure first: a comment that
-    # merely contains the text "s VERIFIED" must never turn a failed replay
-    # into a pass.
-    status = {line.strip() for line in out.splitlines()}
-    if 's NOT VERIFIED' in status:
-        rec['verdict'] = 'NOT_VERIFIED'
-        rec['detail'] = out.strip()[-400:]
-    elif 's VERIFIED' in status:
-        rec['verdict'] = 'VERIFIED'
-    else:
-        rec['verdict'] = 'SOLVER_ERROR'
-        rec['detail'] = (out + (chk.stderr or '')).strip()[-400:]
     return rec
 
 

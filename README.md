@@ -153,12 +153,12 @@ That second line is the whole thing. It re-checks every claim in this repository
 against the evidence committed beside it and prints `EVERY CLAIM IN THIS
 REPOSITORY IS SUPPORTED BY EVIDENCE ON DISK` only if all of them hold; anything
 else means do not believe the numbers below. From a bare clone it is **143
-passed, 0 failed, 25 skipped**; `python verify_all.py --fast` drops the two
-re-executed audits and the per-cube re-proofs for 141 passed, 17 skipped. With
-`kissat` and `drat-trim` present nothing skips: 173 passed.
+passed, 0 failed, 26 skipped**; `python verify_all.py --fast` drops the two
+re-executed audits and the per-cube re-proofs for 141 passed, 18 skipped. With
+`kissat`, `drat-trim` and `cake_lpr` present nothing skips: 173 passed.
 `.github/workflows/ci.yml` runs the full gate on every push twice: the `gate`
 job on a bare runner, after `python scrub_paths.py --check`, and the `drat` job
-with both binaries built from pinned source.
+with the three binaries built from pinned source.
 
 The version is pinned because the audits re-derive results through that solver,
 and a gate whose verdict depends on the day it runs is not a gate. CaDiCaL ships
@@ -173,12 +173,14 @@ skipped count folded into the final tally line
 nobody has to read; the staging-folder sections say so in their own heading
 and are not counted. The DRAT replays want the
 `kissat` and `drat-trim` binaries, found on `PATH`, through `KISSAT` /
-`DRAT_TRIM`, or by flag — `vdw/DRAT.md` builds both without administrator
-rights and explains the Windows text-mode trap that silently truncates a proof.
-Neither ships as an apt or cargo package, so the `drat` job in
-`.github/workflows/ci.yml` builds both from pinned upstream source (on Linux
-that is just `cc -O2 -o drat-trim drat-trim.c` for drat-trim and kissat's own
-`./configure && make`) and runs `python verify_all.py --require-drat`, under
+`DRAT_TRIM`, or by flag. Where `cake_lpr` is there too, on `PATH` or through
+`CAKE_LPR`, every proof has to pass it as well: a second checker, itself proved
+correct down to its machine code, in case `drat-trim` is wrong.
+On Linux `sh tools/build_proof_tools.sh DIR` builds the three from pinned
+upstream source; `vdw/DRAT.md` covers Windows, without administrator rights, and
+the text-mode trap there that silently truncates a proof. The `drat` job in
+`.github/workflows/ci.yml` uses the same script and runs
+`python verify_all.py --require-drat`, under
 which a missing tool is a failure rather than a skip. The staging-folder
 sections want a local `OEIS-upload` directory, which is a one-person workbench,
 deliberately never committed, and absent on a CI runner by design. Everything
@@ -205,7 +207,8 @@ table are then compared with the re-walk. None of that needs a solver. With
 as well a full run re-proves one recorded cube per family from scratch, drawn
 by chance, and the new proof has to have the size and the SHA-256 of the recorded
 one; every Sunday CI draws four per family. That is a sample, not a replay of the
-23,851 proofs, which would take some 180 CPU-hours, and the 213 cubes that took
+23,851 proofs, which would take some 180 CPU-hours: at that pace every one is
+drawn after some 265 years, and the 213 cubes that took
 more than five minutes are never drawn. The proofs themselves were too large to
 keep: a record without the size and hash of a proof, or with those of another
 cube, is refused.

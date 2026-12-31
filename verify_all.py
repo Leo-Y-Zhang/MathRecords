@@ -656,6 +656,17 @@ def main():
 
     # Two binaries this repository does not ship. A clean clone and a CI runner
     # both lack them, and neither is a failure: the section skips, loudly.
+    # The second checker is asked too wherever it is there: it is the one that
+    # is proved correct, so a mistake of drat-trim ends at it.
+    tools, _missing = drat_certify.find_tools()
+    have_trim = 'drat_trim' in tools
+    have_both = have_trim and 'kissat' in tools
+    by = 'drat-trim'
+    if 'cake_lpr' in tools:
+        by += ' and cake_lpr'
+    else:
+        skip('every proof below checked by a second checker as well',
+             'needs cake_lpr')
     ladder = {'A217058': '0-3' if fast else '0-6',
               'A217005': '0-1', 'A217007': '0-1', 'A217236': '0-1',
               'A217059': '0-1'}
@@ -675,15 +686,12 @@ def main():
                 for n_val, j_val in drat_certify.rungs_for(s, spec2):
                     skip(f'{s}: a({j_val}) <= {n_val} refutation replay',
                          'needs kissat, drat-trim')
-            print('  Build both from source per vdw/DRAT.md (there is no apt '
-                  'or cargo package for either): drat-trim is one file '
-                  '(`cc -O2 -o drat-trim drat-trim.c`); kissat ships its own '
-                  '`./configure && make`. The `drat` job in '
-                  '.github/workflows/ci.yml does exactly that, from pinned '
-                  'sources, and runs this gate with --require-drat.')
+            print('  On Linux `sh tools/build_proof_tools.sh DIR` builds them from '
+                  'pinned sources, as the `drat` job in .github/workflows/ci.yml '
+                  'does; for Windows see vdw/DRAT.md.')
             break
         if not started:
-            section('DRAT refutations replayed under drat-trim')
+            section(f'DRAT refutations replayed under {by}')
             started = True
         try:
             recs = json.loads(out)
@@ -697,7 +705,7 @@ def main():
             # satisfiable instance reports SAT and fails here too, which is the
             # point: it would mean the upper bound itself is false.
             check(f"{seq}: a({r['j']}) <= {r['n']} refutation is machine-checked",
-                  r['verdict'] == 'VERIFIED',
+                  r['verdict'] == 'VERIFIED' and r.get('checked_by') == by,
                   f"{r['verdict']}, {r.get('proof_mb', 0)} MB proof checked in "
                   f"{r.get('check_s', 0)} s",
                   fail_detail=r.get('detail', r['verdict']))
@@ -721,9 +729,6 @@ def main():
     # re-proving a cube needs kissat as well; those skip, like the ladder
     # above, when the tools are absent.
     section('cube-level certificates of the five new upper bounds')
-    tools, _missing = drat_certify.find_tools()
-    have_trim = 'drat_trim' in tools
-    have_both = have_trim and 'kissat' in tools
     rederived = {}
     proofs = set()
     with tempfile.TemporaryDirectory(prefix='verify_all_cubes_') as tmp:
@@ -833,8 +838,8 @@ def main():
 
             tail = fresh.get('tail') or {}
             if have_trim:
-                check(f'{seq}: composition proof replayed under drat-trim',
-                      tail.get('verdict') == 'VERIFIED',
+                check(f'{seq}: composition proof replayed under {by}',
+                      tail.get('verdict') == 'VERIFIED' and tail.get('checked_by') == by,
                       f"{tail.get('tail_lemmas')} lemmas over "
                       f"{tail.get('fprime_clauses')} F' clauses",
                       fail_detail=str(tail.get('detail') or out.strip()[-300:]))
@@ -843,7 +848,7 @@ def main():
                      'needs drat-trim')
 
             # Recorded cubes of each family are re-proved from scratch by kissat
-            # and replayed under drat-trim, through cube_certify.py itself. Not
+            # and replayed under the checkers, through cube_certify.py itself. Not
             # a replay of the evidence -- that is some 180 CPU-hours -- but a
             # sample nobody can know beforehand, and the new proof has to be
             # the recorded one byte for byte, so each draw checks its record.
@@ -858,7 +863,7 @@ def main():
             for pick in picks:
                 label = ''.join(map(str, pick['cube']))
                 name = (f'{seq}: recorded cube {label} re-proved by kissat, '
-                        f'replayed under drat-trim, the recorded proof again')
+                        f'replayed under {by}, the recorded proof again')
                 if not have_both:
                     skip(name, 'needs kissat, drat-trim')
                     continue
@@ -878,12 +883,14 @@ def main():
                     new = {}
                 check(name,
                       rc == 0 and not unsound([new]) and same_proof(new, pick)
+                      and new.get('checked_by') == by
                       and new.get('formula_sha256') == pick.get('formula_sha256'),
                       f"{new.get('proof_bytes', 0) / 1e6:.1f} MB proof, solve "
                       f"{new.get('solve_s')} s, check {new.get('check_s')} s",
                       fail_detail=f"verdict {new.get('verdict')}, recorded "
-                                  f"proof {same_proof(new, pick)}: "
-                                  f"{out.strip()[-300:]}")
+                                  f"proof {same_proof(new, pick)}, checked by "
+                                  f"{new.get('checked_by')}: "
+                                  f"{new.get('detail') or out.strip()[-300:]}")
 
     # The prose quotes these counts. Checked against the re-walk above rather
     # than against the committed certificates, so a stale certificate cannot
@@ -926,7 +933,7 @@ def main():
         check('scale test: wildcard budget correct at n=55..58, j=12',
               rc == 0 and 'SCALE TEST PASSED' in out)
 
-    skipped = f', {len(_skip)} skipped (needs kissat, drat-trim)' if _skip else ''
+    skipped = f', {len(_skip)} skipped (needs kissat, drat-trim, cake_lpr)' if _skip else ''
     print(f'\n{len(_pass)} passed, {len(_fail)} failed{skipped}')
     if _fail:
         print('\nFAILED:')
