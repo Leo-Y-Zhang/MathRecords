@@ -235,10 +235,12 @@ BY_FAMILY = re.compile(
     r'\s*[=|&]\s*(?:\*\*)?(?P<value>\d+)')
 # The end of a proof, which belongs to the theorem before it: Together, `a(12) = 57`.
 TOGETHER = re.compile(r'\bTogether, `a\((?P<index>\d+)\) = (?P<value>\d+)`')
-# Any other a(6) = 40. The text around it says which sequence is meant, so it only has to be true of one of the five.
-# Not a difference such as a(9) - a(8) = 4, and not a term of some other sequence that is named beside it.
+# Any other a(6) = 40. A sequence named right before it decides, and one that is not ours is left alone. Without a name
+# the text around it says which is meant, so it only has to be true of one of the five.
+# A difference such as a(9) - a(8) = 4 states no term.
 BARE = re.compile(
-    r'(?P<not_ours>\)`?\s*[-\u2212]\s*`?|A\d{6}\S*\s+`?)?\ba\((?P<index>\d+)\)\s*=\s*(?P<value>\d+)')
+    r'(?P<minus>\)`?\s*[-\u2212]\s*`?)?(?:(?P<beside>A\d{6})\S*\s+`?)?'
+    r'\ba\((?P<index>\d+)\)\s*=\s*(?P<value>\d+)')
 
 
 def recorded_terms():
@@ -269,8 +271,8 @@ def statements(text):
         before = [seq for start, seq in theorems if start < m.start()]
         out.append((m, int(m['index']), before[-1:], True))
     for m in BARE.finditer(text):
-        if not m['not_ours']:
-            out.append((m, int(m['index']), list(CLAIMS), True))
+        if not m['minus'] and m['beside'] in (None, *CLAIMS):
+            out.append((m, int(m['index']), [m['beside']] if m['beside'] else list(CLAIMS), True))
     return out
 
 

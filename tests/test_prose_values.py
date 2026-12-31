@@ -62,7 +62,10 @@ def test_every_family_is_stated_in_every_document():
     'the published `a(18)=61`',
     'a(6)=67 \\to a(7)=69',
     'A217058(6) = 67',
-    '- a(12) = 58'])
+    '- a(12) = 58',
+    'A217058: a(12) = 58',
+    'A217059: a(9) = 75',
+    'A217058, a(6) = 67'])
 def test_a_wrong_statement_is_named_in_each_form(text):
     found, wrong = verify_all.stated_values(text)
     assert found >= 1
@@ -78,6 +81,8 @@ def test_a_wrong_statement_is_named_in_each_form(text):
     'a(9)-a(8)=4',
     '`a(12) \u2212 a(11) = 2`',
     'A000045 a(12) = 144',
+    'A000045: a(12) = 144',
+    'A217058: a(12) = 57',
     'A000045(12) = 144'])
 def test_a_true_sentence_is_not_refused(text):
     assert verify_all.stated_values(text)[1] == []
