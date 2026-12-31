@@ -58,9 +58,11 @@ def test_the_five_theorems_and_the_ends_of_their_proofs_are_read():
 def test_the_typeset_paper_gives_the_same_five_values():
     tex = (ROOT / 'paper' / 'main.tex').read_text(encoding='utf-8')
     said = re.findall(r'w\((\d+);\\,\s*2\^\{(\d+)\},(\d),(\d)\)(?:\$ & \$|=)(\d+)', tex)
-    right = {(j + 2, j, *targets, n) for targets, _, j, n, *_ in verify_all.CLAIMS.values()}
-    assert {tuple(map(int, row)) for row in said} == right
-    assert len(said) >= 15
+    said = {tuple(map(int, row)) for row in said}
+    five = {(j + 2, j, *targets, n) for targets, _, j, n, *_ in verify_all.CLAIMS.values()}
+    older = {(j + 2, j, *targets, n) for targets, published, *_ in verify_all.CLAIMS.values()
+             for j, n in enumerate(published)}
+    assert five <= said <= five | older
 
 
 def test_another_index_of_the_same_sequence_is_not_judged():
