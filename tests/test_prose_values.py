@@ -19,7 +19,7 @@ TEXTS = {'README.md': README,
          'paper/main.tex': verify_all.plain((ROOT / 'paper' / 'main.tex').read_text(encoding='utf-8'))}
 
 
-@pytest.mark.parametrize('doc,fewest', [('README.md', 35), ('PAPER.md', 40), ('paper/main.tex', 37)])
+@pytest.mark.parametrize('doc,fewest', [('README.md', 40), ('PAPER.md', 35), ('paper/main.tex', 50)])
 def test_the_documents_state_only_recorded_terms(doc, fewest):
     found, wrong = verify_all.stated_values(TEXTS[doc])
     assert wrong == []
@@ -58,7 +58,11 @@ def test_every_family_is_stated_in_every_document():
     'A217058(40) = 99',
     '`a(11) = w(13; 2^11, 3, 4) = 56`',
     'w(14;2^12,3,4)=58',
-    'the published `a(6) = 41`'])
+    'the published `a(6) = 41`',
+    'the published `a(18)=61`',
+    'a(6)=67 \\to a(7)=69',
+    'A217058(6) = 67',
+    '- a(12) = 58'])
 def test_a_wrong_statement_is_named_in_each_form(text):
     found, wrong = verify_all.stated_values(text)
     assert found >= 1
@@ -71,6 +75,9 @@ def test_a_wrong_statement_is_named_in_each_form(text):
     'a(12) = w(14; 2^12, 3, 4) = 57. Together, `a(12) = 57`',
     'the published `a(6) = 40`',
     '`a(9) - a(8) = 4`',
+    'a(9)-a(8)=4',
+    '`a(12) \u2212 a(11) = 2`',
+    'A000045 a(12) = 144',
     'A000045(12) = 144'])
 def test_a_true_sentence_is_not_refused(text):
     assert verify_all.stated_values(text)[1] == []

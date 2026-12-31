@@ -236,8 +236,9 @@ BY_FAMILY = re.compile(
 # The end of a proof, which belongs to the theorem before it: Together, `a(12) = 57`.
 TOGETHER = re.compile(r'\bTogether, `a\((?P<index>\d+)\) = (?P<value>\d+)`')
 # Any other a(6) = 40. The text around it says which sequence is meant, so it only has to be true of one of the five.
-# Not a difference such as a(9) - a(8) = 4.
-BARE = re.compile(r'(?<![-\u2212] )(?<![-\u2212] `)\ba\((?P<index>\d+)\) = (?P<value>\d+)')
+# Not a difference such as a(9) - a(8) = 4, and not a term of some other sequence that is named beside it.
+BARE = re.compile(
+    r'(?P<not_ours>\)`?\s*[-\u2212]\s*`?|A\d{6}\S*\s+`?)?\ba\((?P<index>\d+)\)\s*=\s*(?P<value>\d+)')
 
 
 def recorded_terms():
@@ -268,14 +269,15 @@ def statements(text):
         before = [seq for start, seq in theorems if start < m.start()]
         out.append((m, int(m['index']), before[-1:], True))
     for m in BARE.finditer(text):
-        out.append((m, int(m['index']), list(CLAIMS), True))
+        if not m['not_ours']:
+            out.append((m, int(m['index']), list(CLAIMS), True))
     return out
 
 
 def stated_values(text):
     """(how many terms the text states, the statements that are wrong). A term that is not recorded here is wrong too."""
     terms, all_of_them = recorded_terms(), statements(text)
-    return len(all_of_them), [' '.join(m[0].split()) for m, index, seqs, fits in all_of_them
+    return len({m.start('value') for m, *_ in all_of_them}), [' '.join(m[0].split()) for m, index, seqs, fits in all_of_them
                               if not fits or int(m['value']) not in [terms[s].get(index) for s in seqs if s]]
 
 
