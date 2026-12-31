@@ -19,10 +19,10 @@ Checked: 2026-12-31
   `base_formula` in `vdw/cube_certify.py`.
 - Every record names its formula by SHA-256, and a record about another formula counts for nothing:
   `vdw/cube_exhaustive.py`.
-- Only the checker's own whole line `s VERIFIED` counts, and a failure is looked for first; its exit code
-  is not used: `vdw/cube_certify.py`.
+- Only a checker's own whole verdict line counts, and a failure is looked for first; its exit code is not
+  used: `replay` in `vdw/drat_certify.py`.
 - Where the tools must be there, a skip is a failure: `--require-drat` in `.github/workflows/ci.yml`, with
-  both tools built from pinned sources.
+  the solver and both checkers built from pinned files by `tools/build_proof_tools.sh`.
 
 ## Threat model
 Worth protecting: five numbers, and the statement that a machine checked their proofs. The danger is a
@@ -40,5 +40,5 @@ least 7) is far from any record; its last step is numerical, as `ec/README.md` s
 | README or paper quote a number the data does not hold | Sequences, colourings and proof counts are compared with the files, and so is every `a(j) = value` of the five sequences in the README, the paper and the typeset paper. Not read: bounds and run parameters such as `n = 57, j = 12` | `verify_all.py::prose matches evidence`, `tests/test_prose_values.py::test_a_wrong_number_is_noticed_wherever_it_stands` |
 | Somebody else's term is shown as ours | Every later row needs the OEIS line that credits it | `tests/test_bfile_provenance.py::test_a_term_credited_to_this_repositorys_author_is_reported` |
 | One case is recorded as VERIFIED and never was: the proofs were too large to keep | A record needs the size and the hash of a proof of its own. Every run draws one case of each family by chance, every Sunday four, proves it again and compares the proof with the record byte for byte | `tests/test_cube_records.py::test_a_record_without_a_proof_behind_it_is_named`, `tests/test_cube_records.py::test_a_new_proof_has_to_be_the_recorded_one` |
-| A record that was never drawn is invented: about 1,000 of 23,851 are drawn in a year, and the 213 that took over five minutes never | nothing yet for a single one; many invented ones are found by chance | OPEN: prove all of them again once, about 180 hours of computing |
-| drat-trim itself is wrong and accepts a false proof | nothing yet: it is the only checker | OPEN: replay the weekly sample with a second, verified checker |
+| A record that was never drawn is invented. A Sunday draws 20 of the 23,851: one given record waits 16 to 27 years on average, all are drawn after about 265, and the 213 that took over five minutes never | Nothing yet for a single one. Many are found by chance: with 81 invented in one family, a year finds one of them with 95 per cent | OPEN: prove all of them again once, about 180 processor hours. That needs a machine of its own: the CI is there for tests and not for long computing |
+| drat-trim itself is wrong and accepts a false proof | In the CI every proof it accepts, the composition of the cases included, has to pass cake_lpr too, a different program that is proved correct down to its machine code; the small C wrapper that reads the files for it is not proved. The recorded proofs were checked by drat-trim alone when they were made, so for them this holds case by case, as they are drawn | `tests/test_second_checker.py::test_a_false_proof_is_refused_by_the_second_checker_alone`, `tests/test_proof_verdicts.py::test_both_checkers_have_to_accept` |

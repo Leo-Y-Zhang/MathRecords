@@ -1,4 +1,5 @@
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -48,16 +49,27 @@ def records(seq):
         return [json.loads(line) for line in fh]
 
 
-@pytest.mark.parametrize(('answer', 'expected'), [({}, ('10 passed', '0 failed')), ({'proof_sha256': 'ab' * 32}, ('0 passed', '10 failed'))])
-def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, answer, expected):
-    """main itself, two cubes of each family, with a prover that answers every cube with the record on file, then with another proof."""
+@pytest.mark.parametrize(('by', 'answer', 'cubes', 'others'), [
+    ('drat-trim and cake_lpr', {}, (10, 0), (20, 0)), ('drat-trim and cake_lpr', {'proof_sha256': 'ab' * 32}, (0, 10), (20, 0)),
+    ('drat-trim', {}, (0, 10), (0, 20))])
+def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, by, answer, cubes, others):
+    """main itself, two cubes of each family, with a prover that answers every cube with the record on file, then with another proof,
+    then with proofs that the second checker was not asked about: those of the ladder (15) and of the compositions (5) are refused as well."""
     def prover(cmd, cwd):
+        def after(flag):
+            return cmd[cmd.index(flag) + 1]
+        import drat_certify     # verify_all.main has put its folder on the path
+        if '--ladder' in cmd:
+            return 0, json.dumps([{'j': j, 'n': n, 'verdict': 'VERIFIED', 'checked_by': by} for n, j in drat_certify.rungs_for(after('--seq'), after('--ladder'))])
+        if '--cubes' in cmd:
+            cert = json.loads(pathlib.Path(after('--cubes')).with_name('exhaustive_cert.json').read_text(encoding='ascii'))
+            pathlib.Path(after('--out')).write_text(json.dumps({**cert, 'tail': {**cert['tail'], 'checked_by': by}}))
         if '--only' in cmd:
-            seq = next(s for s, c in verify_all.CLAIMS.items() if str(c[3]) == cmd[cmd.index('--n') + 1])
-            cube = [int(x) for x in cmd[cmd.index('--only') + 1].split(',')]
-            out = pathlib.Path(cmd[cmd.index('--run-dir') + 1])
+            seq = next(s for s, c in verify_all.CLAIMS.items() if str(c[3]) == after('--n'))
+            cube = [int(x) for x in after('--only').split(',')]
+            out = pathlib.Path(after('--run-dir'))
             out.mkdir()
-            (out / 'results.jsonl').write_text(json.dumps({**next(r for r in records(seq) if r['cube'] == cube), **answer}))
+            (out / 'results.jsonl').write_text(json.dumps({**next(r for r in records(seq) if r['cube'] == cube), 'checked_by': by, **answer}))
         return 0, ''
     tool = tmp_path / 'tool'
     tool.touch()
@@ -65,11 +77,13 @@ def test_the_gate_compares_the_new_proof_with_the_record(monkeypatch, tmp_path, 
     for name, value in {'run': prover, '_pass': passed, '_fail': failed, '_skip': [], 'REQUIRE_DRAT': False, 'PROVE_AGAIN': 1}.items():
         monkeypatch.setattr(verify_all, name, value)
     monkeypatch.setattr(sys, 'argv', ['verify_all.py', '--cubes', '2'])
-    monkeypatch.setenv('KISSAT', str(tool))
-    monkeypatch.setenv('DRAT_TRIM', str(tool))
+    for name in ('KISSAT', 'DRAT_TRIM', 'CAKE_LPR'):
+        monkeypatch.setenv(name, str(tool))
     verify_all.main()
-    again = [sum('the recorded proof again' in name for name in names) for names in (passed, failed)]
-    assert (f'{again[0]} passed', f'{again[1]} failed') == expected
+    def count(*words):
+        return tuple(sum(any(word in name for word in words) for name in names) for names in (passed, failed))
+    assert count('the recorded proof again') == cubes
+    assert count('refutation is machine-checked', 'composition proof replayed') == others
 
 
 @pytest.mark.parametrize(('argv', 'expected'), [([], 1), (['--fast'], 1), (['--cubes', '4'], 4), (['--cubes=3'], 3)])
@@ -110,12 +124,22 @@ def test_a_long_time_needs_a_large_proof():
     assert verify_all.too_slow([large, invented, {**invented, 'solve_s': 200.0}]) == [[2, 1]]
 
 
-def test_the_number_of_cubes_never_drawn_is_the_one_written_down():
-    never = sum(verify_all.cannot_be_drawn(records(seq)) for seq in verify_all.CLAIMS)
+def test_what_the_draw_covers_is_what_is_written_down():
+    """Four of each family on a Sunday, by chance. After w weeks m * (1 - 4/m)^w of the m records of a family are still
+    waiting; with few left in all, none is with the probability e^-few."""
+    every = [records(seq) for seq in verify_all.CLAIMS]
+    never = [verify_all.cannot_be_drawn(recs) for recs in every]
+    sizes = [len(recs) - n for recs, n in zip(every, never)]
+    waits = [round(m / 4 / 52) for m in (min(sizes), max(sizes))]
+    everything = sum(1 - math.exp(-sum(m * (1 - 4 / m) ** week for m in sizes)) for week in range(52 * 1000)) / 52
+    invented = next(x for x in range(1, 1000) if (1 - x / max(sizes)) ** (4 * 52) < 0.05)
     root = pathlib.Path(verify_all.ROOT)
-    for name, sentence in (('README.md', r'the (\d+) cubes that took\s+more than five minutes are never drawn'),
-                           ('PRINCIPLES.md', r'the (\d+) that took over five minutes never')):
-        assert re.findall(sentence, (root / name).read_text(encoding='utf-8')) == [str(never)], name
+    for name, sentence, numbers in (
+            ('README.md', r'every one is\s+drawn after some (\d+) years, and the (\d+) cubes that took more than five minutes\s+are never drawn', [265, sum(never)]),
+            ('PRINCIPLES.md', r'waits (\d+) to (\d+) years on average, all are drawn after about (\d+), and the (\d+) that took over five minutes never', [*waits, 265, sum(never)]),
+            ('PRINCIPLES.md', r'with (\d+) invented in one family, a year finds one of them with 95 per cent', [invented])):
+        assert re.search(sentence, (root / name).read_text(encoding='utf-8')).groups() == tuple(map(str, numbers)), name
+    assert abs(everything - 265) < 2.5
 
 
 def test_every_affordable_cube_can_be_drawn():

@@ -7,8 +7,11 @@ trusting none of the search code. The **upper** bound says *no* colouring exists
 with five guards around the encoding and nothing around the solver.
 
 `drat_certify.py` closes that. The solver emits a DRAT proof of unsatisfiability
-and `drat-trim` replays it against the formula. What is left to trust is
-`drat-trim` and the claim that the CNF says what the definition says — and that
+and `drat-trim` replays it against the formula. In the CI `cake_lpr` replays it
+once more: `drat-trim` writes down the reasons of every step (LRAT), and
+`cake_lpr`, proved correct in HOL4 down to its machine code (CakeML), checks
+those against the formula itself. What is left to trust is the checker and the
+claim that the CNF says what the definition says — and that
 second half is what `encoding_audit.py` checks exhaustively, in both directions,
 on instances small enough to enumerate.
 
@@ -73,11 +76,11 @@ composition proof of each of the five new upper bounds, and on a full run
 re-proves one recorded cube per family, drawn by chance, and compares the new
 proof with the recorded size and hash. **If the binaries are absent those skip
 rather than fail** — a clean clone and the `gate` CI job both land there, and a
-missing tool is not a broken claim. The `drat` CI job builds both from pinned
-source and passes `--require-drat`, so there a missing tool is a failure.
+missing tool is not a broken claim. The `drat` CI job builds all three from pinned
+files and passes `--require-drat`, so there a missing tool is a failure.
 
 Point at the binaries with `--kissat` / `--drat-trim`, the `KISSAT` /
-`DRAT_TRIM` environment variables, or by putting them on `PATH`. No build
+`DRAT_TRIM` / `CAKE_LPR` environment variables, or by putting them on `PATH`. No build
 location is hardcoded: this repository is public, and one machine's directory
 layout is no use to a reader.
 
@@ -100,17 +103,16 @@ prefixes surviving the budget and AP pruning, and every *dropped* prefix is
 refuted by a single clause already in the formula — so exhaustiveness of the cube
 set is itself certifiable by unit propagation rather than assumed.
 
-## Building the two binaries
+## Building the binaries
 
 Neither is redistributed here; both are built from pristine upstream sources.
 The recipe below was carried out on a Windows box with **no C compiler at all**,
 using `zig cc` as the compiler, both toolchains installed without administrator
 rights (`winget install --scope user`).
 
-On Linux neither needs any of that: the `drat` job in `.github/workflows/ci.yml`
-is the whole recipe — drat-trim at a pinned upstream commit, its SHA-256 checked
-against the one below, `cc -O2`; Kissat at tag `rel-4.0.1`, its commit checked,
-`./configure && make -C build kissat`.
+On Linux neither needs any of that: `sh tools/build_proof_tools.sh DIR` is the
+whole recipe, for `cake_lpr` too, with every source pinned by its commit or
+SHA-256. `cake_lpr` is used on Linux only.
 
 That Linux build of Kissat 4.0.1 regenerates the recorded per-cube proofs byte
 for byte once its line endings are converted to CRLF: `proof_bytes` and
@@ -124,7 +126,7 @@ conversion. `cube_certify.py` therefore writes size and hash of both forms, and
 
 Source: `https://raw.githubusercontent.com/marijnheule/drat-trim/master/drat-trim.c`
 `sha256 = d834b649f437e091597f5347f259b9f681087f89ca0844d0cee250a1a1a0c2ee`
-(1501 lines, upstream commit `2e3b2dc0` of 2024-11-25, the one `ci.yml` pins).
+(1501 lines, upstream commit `2e3b2dc0` of 2024-11-25, the one that script pins).
 Kept **byte-identical to upstream** so that hash stays checkable — both
 portability fixes are compiler flags, not edits.
 

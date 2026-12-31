@@ -16,7 +16,7 @@ from vdw4 import build
     ('NOT_VERIFIED', None, 'FAIL'),
     ('NOT_VERIFIED', 0, 'FAIL'),
     ('NOT_VERIFIED', 1, 'FAIL'),
-    ('CHECKER_ERROR', 0, 'FAIL'),
+    ('SOLVER_ERROR', 0, 'FAIL'),
 ])
 def test_composition_verdict_requires_per_cube_results(
         tail_verdict, nonverified, expected):

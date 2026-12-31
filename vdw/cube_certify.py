@@ -59,7 +59,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from vdw4 import build, make_cubes          # noqa: E402
-from drat_certify import find_tools, TOOLS_MISSING  # noqa: E402
+from drat_certify import find_tools, replay, TOOLS_MISSING  # noqa: E402
 
 SAT_FOUND = 2
 
@@ -101,7 +101,7 @@ def certify_cube(task):
     """Solve and check one cube. Returns a record dict; never raises for a
     verdict-shaped outcome -- an exception here means the run itself is broken
     and must abort (crash-honest: a dead worker is never read as UNSAT)."""
-    (n, j, targets, cube, workdir, kissat, drat_trim, timeout, truncate) = task
+    (n, j, targets, cube, workdir, tools, timeout, truncate) = task
     body, nvars, nclauses, v, sha = _cached_base(n, j, targets)
     units = [v(i + 1, c) for i, c in enumerate(cube)]
     tag = ''.join(map(str, cube))
@@ -120,7 +120,7 @@ def certify_cube(task):
     try:
         t0 = time.time()
         try:
-            solve = subprocess.run([kissat, '-q', '--no-binary', formula, proof],
+            solve = subprocess.run([tools['kissat'], '-q', '--no-binary', formula, proof],
                                    capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             rec.update(verdict='TIMEOUT', solve_s=round(time.time() - t0, 1))
@@ -163,28 +163,11 @@ def certify_cube(task):
 
         t0 = time.time()
         try:
-            chk = subprocess.run([drat_trim, formula, proof],
-                                 capture_output=True, text=True, timeout=timeout)
+            rec.update(replay(tools, formula, proof, timeout))
+            keep = rec['verdict'] != 'VERIFIED'
         except subprocess.TimeoutExpired:
-            rec.update(verdict='TIMEOUT', check_s=round(time.time() - t0, 1))
-            return rec
+            rec['verdict'] = 'TIMEOUT'
         rec['check_s'] = round(time.time() - t0, 1)
-
-        out = chk.stdout or ''
-        # The checker's own verdict line, never its exit code (drat_certify.py
-        # explains: the exit status has meant different things across builds).
-        # Whole status lines only, failure first.
-        status = {line.strip() for line in out.splitlines()}
-        if 's NOT VERIFIED' in status:
-            rec['verdict'] = 'NOT_VERIFIED'
-            rec['detail'] = out.strip()[-400:]
-            keep = True
-        elif 's VERIFIED' in status:
-            rec['verdict'] = 'VERIFIED'
-        else:
-            rec['verdict'] = 'SOLVER_ERROR'
-            rec['detail'] = (out + (chk.stderr or '')).strip()[-400:]
-            keep = True
         return rec
     finally:
         if not keep:
@@ -270,7 +253,8 @@ def selftest():
         raise AssertionError(f'selftest: unexpected command {cmd}')
 
     with tempfile.TemporaryDirectory(prefix='cube_certify_selftest_') as workdir:
-        base_task = (6, 1, [3, 3], (1, 1), workdir, 'FAKE_KISSAT', 'FAKE_DRAT_TRIM', None)
+        tools = {'kissat': 'FAKE_KISSAT', 'drat_trim': 'FAKE_DRAT_TRIM'}
+        base_task = (6, 1, [3, 3], (1, 1), workdir, tools, None)
         with mock.patch('subprocess.run', side_effect=fake_run):
             rec_good = certify_cube(base_task + (False,))
             rec_bad = certify_cube(base_task + (True,))
@@ -409,8 +393,7 @@ def main():
               'state': 'running', 'counts': {}, 'eta_s': None}
     write_status(status_path, status)
 
-    tasks = [(args.n, args.j, args.targets, c, workdir,
-              tools['kissat'], tools['drat_trim'], args.timeout,
+    tasks = [(args.n, args.j, args.targets, c, workdir, tools, args.timeout,
               args.negctl_truncate is not None and i == args.negctl_truncate)
              for i, c in enumerate(todo)]
 

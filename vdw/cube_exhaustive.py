@@ -48,7 +48,6 @@ import argparse
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -57,7 +56,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from vdw4 import build, make_cubes                    # noqa: E402
-from drat_certify import find_tools, TOOLS_MISSING    # noqa: E402
+from drat_certify import find_tools, replay, TOOLS_MISSING    # noqa: E402
 from cube_certify import dimacs_body, parse_cube      # noqa: E402
 
 
@@ -202,11 +201,10 @@ def compose(n, j, targets, k, cube_set, cnf, v):
 
 # --------------------------------------------------------------- the tail ----
 
-def check_tail(body, nvars, nclauses, cube_set, lemmas, v, drat_trim,
+def check_tail(body, nvars, nclauses, cube_set, lemmas, v, tools,
                workdir, timeout=None):
     """Write F' (the SAME formula bytes plus one neg(C) clause per cube) and
-    the tail proof; have drat-trim replay it. Only its literal 's VERIFIED'
-    line counts."""
+    the tail proof; have it replayed (drat_certify.replay)."""
     cube_clauses = [[-v(i + 1, c) for i, c in enumerate(cb)]
                     for cb in sorted(cube_set)]
     fprime = os.path.join(workdir, 'fprime.cnf')
@@ -223,22 +221,10 @@ def check_tail(body, nvars, nclauses, cube_set, lemmas, v, drat_trim,
         fh.write('\n')
 
     t0 = time.time()
-    chk = subprocess.run([drat_trim, fprime, tail],
-                         capture_output=True, text=True, timeout=timeout)
-    secs = round(time.time() - t0, 2)
-    out = chk.stdout or ''
-    # Whole status lines only, failure first (see drat_certify.certify).
-    status = {line.strip() for line in out.splitlines()}
-    if 's NOT VERIFIED' in status:
-        verdict = 'NOT_VERIFIED'
-    elif 's VERIFIED' in status:
-        verdict = 'VERIFIED'
-    else:
-        verdict = 'CHECKER_ERROR'
-    return {'verdict': verdict, 'check_s': secs,
+    checked = replay(tools, fprime, tail, timeout)
+    return {**checked, 'check_s': round(time.time() - t0, 2),
             'fprime_clauses': nclauses + len(cube_clauses),
-            'tail_lemmas': len(lemmas),
-            'detail': None if verdict == 'VERIFIED' else out.strip()[-400:]}
+            'tail_lemmas': len(lemmas)}
 
 
 # ------------------------------------------------------------------ driver ----
@@ -348,7 +334,6 @@ def main():
         print(f'NEGATIVE CONTROL: removed cube {list(victim)} -- this check '
               f'must now FAIL')
 
-    drat_trim = None
     if not args.no_tail:
         tools, missing = find_tools(args.kissat, args.drat_trim)
         if 'drat_trim' not in tools:
@@ -357,7 +342,6 @@ def main():
                   '(or pass --no-tail for the enumeration alone).',
                   file=sys.stderr)
             return TOOLS_MISSING
-        drat_trim = tools['drat_trim']
 
     t0 = time.time()
     report, lemmas = compose(args.n, args.j, args.targets, args.k,
@@ -406,7 +390,7 @@ def main():
         else:
             with tempfile.TemporaryDirectory(prefix='cube_tail_') as wd:
                 tail = check_tail(body, nvars, nclauses, cube_set, lemmas, v,
-                                  drat_trim, wd, args.timeout)
+                                  tools, wd, args.timeout)
             cert['tail'] = tail
             print(f'composition tail: {tail["verdict"]} '
                   f'({tail["tail_lemmas"]} lemmas over '
