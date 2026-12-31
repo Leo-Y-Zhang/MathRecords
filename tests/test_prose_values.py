@@ -1,4 +1,4 @@
-"""Where one of the five values stands with its sequence or in a theorem, it has to be the right one.
+"""Wherever the documents state a term of the five sequences, it has to be the recorded one.
 
 The gate used to compare only the full sequence and the certificate, so the first lines of
 the README could say A217058(12) = 58 and everything stayed green.
@@ -14,23 +14,36 @@ import verify_all
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 README = (ROOT / 'README.md').read_text(encoding='utf-8')
+TEXTS = {'README.md': README,
+         'PAPER.md': (ROOT / 'PAPER.md').read_text(encoding='utf-8'),
+         'paper/main.tex': verify_all.plain((ROOT / 'paper' / 'main.tex').read_text(encoding='utf-8'))}
 
 
-@pytest.mark.parametrize('doc,fewest', [('README.md', 20), ('PAPER.md', 15)])
-def test_the_documents_state_only_the_claimed_values(doc, fewest):
-    found, wrong = verify_all.stated_values((ROOT / doc).read_text(encoding='utf-8'))
+@pytest.mark.parametrize('doc,fewest', [('README.md', 35), ('PAPER.md', 40), ('paper/main.tex', 37)])
+def test_the_documents_state_only_recorded_terms(doc, fewest):
+    found, wrong = verify_all.stated_values(TEXTS[doc])
     assert wrong == []
     assert found >= fewest
 
 
-def test_a_wrong_value_is_noticed_wherever_it_stands():
-    """Each value of the README in turn is raised by one: headline, text, heading, table."""
-    places = list(verify_all.STATED_VALUE.finditer(README))
-    assert {m['seq'] for m in places} == set(verify_all.CLAIMS)
-    for m in places:
-        start, end = m.span('value')
-        text = README[:start] + str(int(m['value']) + 1) + README[end:]
-        assert len(verify_all.stated_values(text)[1]) == 1, m[0]
+@pytest.mark.parametrize('doc', TEXTS)
+def test_a_wrong_number_is_noticed_wherever_it_stands(doc):
+    """In each statement in turn the value, the index or a count is raised by one. An index that a sentence leaves to the
+    text around it can be true of another of the five sequences, so there only the value is changed."""
+    text = TEXTS[doc]
+    for m, *_ in verify_all.statements(text):
+        parts = ['value'] if m.re is verify_all.BARE else ['value', 'index', 'colours', 'twos']
+        for part in parts:
+            if m.groupdict().get(part):
+                start, end = m.span(part)
+                changed = text[:start] + str(int(m[part]) + 1) + text[end:]
+                assert verify_all.stated_values(changed)[1], (m[0], part)
+
+
+def test_every_family_is_stated_in_every_document():
+    for doc, text in TEXTS.items():
+        for seq, (_, _, j, *_) in verify_all.CLAIMS.items():
+            assert any(seqs == [seq] and index == j for _, index, seqs, _ in verify_all.statements(text)), (doc, seq)
 
 
 @pytest.mark.parametrize('text', [
@@ -39,37 +52,33 @@ def test_a_wrong_value_is_noticed_wherever_it_stands():
     '| A217236 | `a(4) = w(6; 2^4, 4, 5)` | **85** |',
     'A217059(9)\n= 75',
     'A217059 a(9) = 75',
-    'A217059 `a(9) = 75`'])
-def test_all_ways_of_writing_a_value_are_read(text):
-    assert verify_all.stated_values(text)[0] == 1
-    assert len(verify_all.stated_values(text)[1]) == 1
+    'A217059 `a(9) = 75`',
+    'A217059(8) = 74',
+    'A217058(13) = 57',
+    'A217058(40) = 99',
+    '`a(11) = w(13; 2^11, 3, 4) = 56`',
+    'w(14;2^12,3,4)=58',
+    'the published `a(6) = 41`'])
+def test_a_wrong_statement_is_named_in_each_form(text):
+    found, wrong = verify_all.stated_values(text)
+    assert found >= 1
+    assert wrong
 
 
-def test_the_five_theorems_and_the_ends_of_their_proofs_are_read():
-    paper = (ROOT / 'PAPER.md').read_text(encoding='utf-8')
-    for form in (verify_all.THEOREM, verify_all.TOGETHER):
-        places = list(form.finditer(paper))
-        assert sorted(int(m['value']) for m in places) == sorted(claim[3] for claim in verify_all.CLAIMS.values())
-        for m in places:
-            for part in {'index', 'value', 'colours', 'twos'} & set(m.groupdict()):
-                start, end = m.span(part)
-                text = paper[:start] + str(int(m[part]) + 1) + paper[end:]
-                assert len(verify_all.stated_values(text)[1]) == 1, (m[0], part)
+@pytest.mark.parametrize('text', [
+    'a(11) = w(13; 2^11, 3, 4) = 55',
+    'A217058(13) = 58',
+    'a(12) = w(14; 2^12, 3, 4) = 57. Together, `a(12) = 57`',
+    'the published `a(6) = 40`',
+    '`a(9) - a(8) = 4`',
+    'A000045(12) = 144'])
+def test_a_true_sentence_is_not_refused(text):
+    assert verify_all.stated_values(text)[1] == []
 
 
-def test_the_typeset_paper_gives_the_same_five_values():
-    tex = (ROOT / 'paper' / 'main.tex').read_text(encoding='utf-8')
-    said = re.findall(r'w\((\d+);\\,\s*2\^\{(\d+)\},(\d),(\d)\)(?:\$ & \$|=)(\d+)', tex)
-    said = {tuple(map(int, row)) for row in said}
-    five = {(j + 2, j, *targets, n) for targets, _, j, n, *_ in verify_all.CLAIMS.values()}
-    older = {(j + 2, j, *targets, n) for targets, published, *_ in verify_all.CLAIMS.values()
-             for j, n in enumerate(published)}
-    assert five <= said <= five | older
-
-
-def test_another_index_of_the_same_sequence_is_not_judged():
-    assert verify_all.stated_values('A217058(13) = 61') == (0, [])
-    assert re.search(r'A217058\(12\) = 57', README)
+def test_the_end_of_a_proof_belongs_to_the_theorem_before_it():
+    text = 'a(12) = w(14; 2^12, 3, 4) = 57 ... Together, `a(7) = 68`.'
+    assert verify_all.stated_values(text)[1] == ['Together, `a(7) = 68`']
 
 
 def test_the_commands_that_check_a_colouring_do_accept_it():

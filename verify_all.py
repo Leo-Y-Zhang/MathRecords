@@ -224,39 +224,64 @@ def others_terms(seq, jnew, provenance, author):
     return rows, problems
 
 
-# A217058(12) = 57 or A217058 a(12) = 57, with or without a link, with or without = w(...), or as a table row.
-STATED_VALUE = re.compile(
-    r'(?P<seq>A\d{6})(?:\]\([^)]*\))?(?: (?:\| )?`?a)?\((?P<index>\d+)\)\s*=\s*'
-    r'(?:w\([^)]*\)(?:\s*=\s*|` \| \*\*))?(?P<value>\d+)')
-
-
-# The theorems name no sequence: a(12) = w(14; 2^12, 3, 4) = 57, and at the end of a proof
-# "Together, `a(12) = 57`". The first is known by its two long progressions, the second by its index.
-THEOREM = re.compile(
-    r'\ba\((?P<index>\d+)\)\s*=\s*w\((?P<colours>\d+);\s*2\^(?P<twos>\d+),\s*(?P<s>\d),\s*(?P<t>\d)\)'
-    r'\s*=\s*(?P<value>\d+)')
+# Four ways in which the documents state a term. A sequence with its index: A217058(12) = 57, A217058 a(12) = 57,
+# with or without a link, with or without = w(...), or as a table row.
+BY_SEQUENCE = re.compile(
+    r'(?P<seq>A\d{6})(?:\]\([^)]*\))?(?: (?:[|&] )?`?a)?\((?P<index>\d+)\)\s*=\s*'
+    r'(?:w\([^)]*\)`?\s*[=|&]\s*(?:\*\*)?)?(?P<value>\d+)')
+# The number itself, which says its family by its two long progressions: w(14; 2^12, 3, 4) = 57, with or without a(12) =.
+BY_FAMILY = re.compile(
+    r'(?:\ba\((?P<index>\d+)\)\s*=\s*)?w\((?P<colours>\d+);\s*2\^(?P<twos>\d+),\s*(?P<s>\d),\s*(?P<t>\d)\)`?'
+    r'\s*[=|&]\s*(?:\*\*)?(?P<value>\d+)')
+# The end of a proof, which belongs to the theorem before it: Together, `a(12) = 57`.
 TOGETHER = re.compile(r'\bTogether, `a\((?P<index>\d+)\) = (?P<value>\d+)`')
+# Any other a(6) = 40. The text around it says which sequence is meant, so it only has to be true of one of the five.
+# Not a difference such as a(9) - a(8) = 4.
+BARE = re.compile(r'(?<![-\u2212] )(?<![-\u2212] `)\ba\((?P<index>\d+)\) = (?P<value>\d+)')
+
+
+def recorded_terms():
+    """{sequence: {index: value}}: the published terms, the claimed one, and those that others added later."""
+    with open(os.path.join(ROOT, 'oeis_provenance.json'), encoding='utf-8') as f:
+        later = json.load(f)['terms']
+    terms = {}
+    for seq, (_, published, j, value, *_) in CLAIMS.items():
+        terms[seq] = {**dict(enumerate(published)), j: value}
+        for rec in later.get(seq, []):
+            terms[seq].update(zip(range(rec['indices'][0], rec['indices'][1] + 1), rec['values']))
+    return terms
+
+
+def statements(text):
+    """Every statement of a term in the text: (match, the sequences it may speak of, whether index and colours fit)."""
+    family = {tuple(targets): seq for seq, (targets, *_) in CLAIMS.items()}
+    theorems, out = [], []
+    for m in BY_FAMILY.finditer(text):
+        seq, twos = family.get((int(m['s']), int(m['t']))), int(m['twos'])
+        out.append((m, twos, [seq] if seq else [], int(m['colours']) == twos + 2 and int(m['index'] or twos) == twos))
+        if m['index']:
+            theorems.append((m.start(), seq))
+    for m in BY_SEQUENCE.finditer(text):
+        if m['seq'] in CLAIMS:
+            out.append((m, int(m['index']), [m['seq']], True))
+    for m in TOGETHER.finditer(text):
+        before = [seq for start, seq in theorems if start < m.start()]
+        out.append((m, int(m['index']), before[-1:], True))
+    for m in BARE.finditer(text):
+        out.append((m, int(m['index']), list(CLAIMS), True))
+    return out
 
 
 def stated_values(text):
-    """(how often the text states one of the five terms, the statements that are wrong)."""
-    found, wrong = 0, []
-    terms = {tuple(targets): (j, n) for targets, _, j, n, *_ in CLAIMS.values()}
-    for m in THEOREM.finditer(text):
-        found += 1
-        j, n = terms.get((int(m['s']), int(m['t'])), (None, None))
-        if (int(m['index']), int(m['twos']), int(m['colours']), int(m['value'])) != (j, j, (j or 0) + 2, n):
-            wrong.append(m[0])
-    for m in TOGETHER.finditer(text):
-        found += 1
-        if (int(m['index']), int(m['value'])) not in terms.values():
-            wrong.append(m[0])
-    for m in STATED_VALUE.finditer(text):
-        if m['seq'] in CLAIMS and int(m['index']) == CLAIMS[m['seq']][2]:
-            found += 1
-            if int(m['value']) != CLAIMS[m['seq']][3]:
-                wrong.append(f"{m['seq']}({m['index']}) = {m['value']}")
-    return found, wrong
+    """(how many terms the text states, the statements that are wrong). A term that is not recorded here is wrong too."""
+    terms, all_of_them = recorded_terms(), statements(text)
+    return len(all_of_them), [' '.join(m[0].split()) for m, index, seqs, fits in all_of_them
+                              if not fits or int(m['value']) not in [terms[s].get(index) for s in seqs if s]]
+
+
+def plain(tex):
+    """The typeset paper without the marks that only set it: $w(14;\\,2^{12},3,4)=57$ is w(14;2^12,3,4)=57."""
+    return re.sub(r'\\[,;]|\\seq|[{}$]', '', tex)
 
 
 def main():
@@ -372,7 +397,7 @@ def main():
             continue
         text = open(p, encoding='utf-8').read()
         found, wrong = stated_values(text)
-        check(f'{doc}: each of the five values is right beside its sequence, in its theorem and at the end of its proof',
+        check(f'{doc}: every a(j) = value it states for the five sequences is the recorded one',
               found >= len(CLAIMS) and not wrong, f'{found} statements',
               '; '.join(wrong) or f'only {found} statements found')
         for seq, (targets, published, jnew, value, wf, rf) in CLAIMS.items():
