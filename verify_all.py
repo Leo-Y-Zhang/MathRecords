@@ -230,9 +230,27 @@ STATED_VALUE = re.compile(
     r'(?:w\([^)]*\)(?:\s*=\s*|` \| \*\*))?(?P<value>\d+)')
 
 
+# The theorems name no sequence: a(12) = w(14; 2^12, 3, 4) = 57, and at the end of a proof
+# "Together, `a(12) = 57`". The first is known by its two long progressions, the second by its index.
+THEOREM = re.compile(
+    r'\ba\((?P<index>\d+)\)\s*=\s*w\((?P<colours>\d+);\s*2\^(?P<twos>\d+),\s*(?P<s>\d),\s*(?P<t>\d)\)'
+    r'\s*=\s*(?P<value>\d+)')
+TOGETHER = re.compile(r'\bTogether, `a\((?P<index>\d+)\) = (?P<value>\d+)`')
+
+
 def stated_values(text):
     """(how often the text states one of the five terms, the statements that are wrong)."""
     found, wrong = 0, []
+    terms = {tuple(targets): (j, n) for targets, _, j, n, *_ in CLAIMS.values()}
+    for m in THEOREM.finditer(text):
+        found += 1
+        j, n = terms.get((int(m['s']), int(m['t'])), (None, None))
+        if (int(m['index']), int(m['twos']), int(m['colours']), int(m['value'])) != (j, j, (j or 0) + 2, n):
+            wrong.append(m[0])
+    for m in TOGETHER.finditer(text):
+        found += 1
+        if (int(m['index']), int(m['value'])) not in terms.values():
+            wrong.append(m[0])
     for m in STATED_VALUE.finditer(text):
         if m['seq'] in CLAIMS and int(m['index']) == CLAIMS[m['seq']][2]:
             found += 1

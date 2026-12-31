@@ -1,4 +1,4 @@
-"""Every sentence that gives one of the five values has to give the right one.
+"""Where one of the five values stands with its sequence or in a theorem, it has to be the right one.
 
 The gate used to compare only the full sequence and the certificate, so the first lines of
 the README could say A217058(12) = 58 and everything stayed green.
@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 README = (ROOT / 'README.md').read_text(encoding='utf-8')
 
 
-@pytest.mark.parametrize('doc,fewest', [('README.md', 20), ('PAPER.md', 5)])
+@pytest.mark.parametrize('doc,fewest', [('README.md', 20), ('PAPER.md', 15)])
 def test_the_documents_state_only_the_claimed_values(doc, fewest):
     found, wrong = verify_all.stated_values((ROOT / doc).read_text(encoding='utf-8'))
     assert wrong == []
@@ -41,6 +41,26 @@ def test_a_wrong_value_is_noticed_wherever_it_stands():
 def test_all_ways_of_writing_a_value_are_read(text):
     assert verify_all.stated_values(text)[0] == 1
     assert len(verify_all.stated_values(text)[1]) == 1
+
+
+def test_the_five_theorems_and_the_ends_of_their_proofs_are_read():
+    paper = (ROOT / 'PAPER.md').read_text(encoding='utf-8')
+    for form in (verify_all.THEOREM, verify_all.TOGETHER):
+        places = list(form.finditer(paper))
+        assert sorted(int(m['value']) for m in places) == sorted(claim[3] for claim in verify_all.CLAIMS.values())
+        for m in places:
+            for part in {'index', 'value', 'colours', 'twos'} & set(m.groupdict()):
+                start, end = m.span(part)
+                text = paper[:start] + str(int(m[part]) + 1) + paper[end:]
+                assert len(verify_all.stated_values(text)[1]) == 1, (m[0], part)
+
+
+def test_the_typeset_paper_gives_the_same_five_values():
+    tex = (ROOT / 'paper' / 'main.tex').read_text(encoding='utf-8')
+    said = re.findall(r'w\((\d+);\\,\s*2\^\{(\d+)\},(\d),(\d)\)(?:\$ & \$|=)(\d+)', tex)
+    right = {(j + 2, j, *targets, n) for targets, _, j, n, *_ in verify_all.CLAIMS.values()}
+    assert {tuple(map(int, row)) for row in said} == right
+    assert len(said) >= 15
 
 
 def test_another_index_of_the_same_sequence_is_not_judged():
