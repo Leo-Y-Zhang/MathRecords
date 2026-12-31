@@ -224,6 +224,23 @@ def others_terms(seq, jnew, provenance, author):
     return rows, problems
 
 
+# A217058(12) = 57, with or without a link, with or without = w(...), or as a table row.
+STATED_VALUE = re.compile(
+    r'(?P<seq>A\d{6})(?:\]\([^)]*\))?(?: \| `a)?\((?P<index>\d+)\)\s*=\s*'
+    r'(?:w\([^)]*\)(?:\s*=\s*|` \| \*\*))?(?P<value>\d+)')
+
+
+def stated_values(text):
+    """(how often the text states one of the five terms, the statements that are wrong)."""
+    found, wrong = 0, []
+    for m in STATED_VALUE.finditer(text):
+        if m['seq'] in CLAIMS and int(m['index']) == CLAIMS[m['seq']][2]:
+            found += 1
+            if int(m['value']) != CLAIMS[m['seq']][3]:
+                wrong.append(f"{m['seq']}({m['index']}) = {m['value']}")
+    return found, wrong
+
+
 def main():
     global REQUIRE_DRAT, PROVE_AGAIN
     fast = '--fast' in sys.argv
@@ -336,6 +353,10 @@ def main():
             check(f'{doc} present', False)
             continue
         text = open(p, encoding='utf-8').read()
+        found, wrong = stated_values(text)
+        check(f'{doc}: every value it states for one of the five terms is the claimed one',
+              found >= len(CLAIMS) and not wrong, f'{found} statements',
+              '; '.join(wrong) or f'only {found} statements found')
         for seq, (targets, published, jnew, value, wf, rf) in CLAIMS.items():
             if seq in blocked_seqs:
                 continue  # handled by the withheld-term checks below

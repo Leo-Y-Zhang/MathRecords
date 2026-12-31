@@ -152,10 +152,10 @@ python verify_all.py
 That second line is the whole thing. It re-checks every claim in this repository
 against the evidence committed beside it and prints `EVERY CLAIM IN THIS
 REPOSITORY IS SUPPORTED BY EVIDENCE ON DISK` only if all of them hold; anything
-else means do not believe the numbers below. From a bare clone it is **141
+else means do not believe the numbers below. From a bare clone it is **143
 passed, 0 failed, 25 skipped**; `python verify_all.py --fast` drops the two
-re-executed audits and the per-cube re-proofs for 139 passed, 17 skipped. With
-`kissat` and `drat-trim` present nothing skips: 171 passed.
+re-executed audits and the per-cube re-proofs for 141 passed, 17 skipped. With
+`kissat` and `drat-trim` present nothing skips: 173 passed.
 `.github/workflows/ci.yml` runs the full gate on every push twice: the `gate`
 job on a bare runner, after `python scrub_paths.py --check`, and the `drat` job
 with both binaries built from pinned source.
