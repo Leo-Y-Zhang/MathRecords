@@ -1,8 +1,8 @@
 #!/bin/sh
-# Builds the three proof tools from pinned upstream sources into DIR/bin:
+# Builds the three proof tools from pinned upstream files into DIR/bin:
 #   kissat      finds each refutation and writes it down (DRAT)
 #   drat-trim   checks it and rewrites it with the reason of every step (LRAT)
-#   cake_lpr    checks that again; proved correct down to its machine code (CakeML)
+#   cake_lpr    checks that again; proved correct down to its machine code (CakeML), which is what is fetched
 # For Linux on x86-64 with cc, make, git and curl. Usage: sh tools/build_proof_tools.sh DIR
 set -eu
 mkdir -p "$1/bin"

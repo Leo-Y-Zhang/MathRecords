@@ -77,7 +77,7 @@ re-proves one recorded cube per family, drawn by chance, and compares the new
 proof with the recorded size and hash. **If the binaries are absent those skip
 rather than fail** — a clean clone and the `gate` CI job both land there, and a
 missing tool is not a broken claim. The `drat` CI job builds all three from pinned
-source and passes `--require-drat`, so there a missing tool is a failure.
+files and passes `--require-drat`, so there a missing tool is a failure.
 
 Point at the binaries with `--kissat` / `--drat-trim`, the `KISSAT` /
 `DRAT_TRIM` / `CAKE_LPR` environment variables, or by putting them on `PATH`. No build

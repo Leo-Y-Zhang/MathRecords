@@ -687,7 +687,7 @@ def main():
                     skip(f'{s}: a({j_val}) <= {n_val} refutation replay',
                          'needs kissat, drat-trim')
             print('  On Linux `sh tools/build_proof_tools.sh DIR` builds them from '
-                  'pinned sources, as the `drat` job in .github/workflows/ci.yml '
+                  'pinned files, as the `drat` job in .github/workflows/ci.yml '
                   'does; for Windows see vdw/DRAT.md.')
             break
         if not started:

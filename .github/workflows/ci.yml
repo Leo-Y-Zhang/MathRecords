@@ -106,7 +106,7 @@ jobs:
       - name: Install the SAT solver the audits run through
         run: pip install python-sat==1.9.dev7
 
-      - name: Build kissat, drat-trim and cake_lpr from pinned upstream sources
+      - name: Build kissat, drat-trim and cake_lpr from pinned upstream files
         run: |
           sh tools/build_proof_tools.sh "$RUNNER_TEMP/proof"
           echo "$RUNNER_TEMP/proof/bin" >> "$GITHUB_PATH"

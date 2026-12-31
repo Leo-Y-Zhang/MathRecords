@@ -158,7 +158,7 @@ re-executed audits and the per-cube re-proofs for 141 passed, 18 skipped. With
 `kissat`, `drat-trim` and `cake_lpr` present nothing skips: 173 passed.
 `.github/workflows/ci.yml` runs the full gate on every push twice: the `gate`
 job on a bare runner, after `python scrub_paths.py --check`, and the `drat` job
-with the three binaries built from pinned source.
+with the three binaries built from pinned files.
 
 The version is pinned because the audits re-derive results through that solver,
 and a gate whose verdict depends on the day it runs is not a gate. CaDiCaL ships
@@ -177,7 +177,9 @@ and are not counted. The DRAT replays want the
 `CAKE_LPR`, every proof has to pass it as well: a second checker, itself proved
 correct down to its machine code, in case `drat-trim` is wrong.
 On Linux `sh tools/build_proof_tools.sh DIR` builds the three from pinned
-upstream source; `vdw/DRAT.md` covers Windows, without administrator rights, and
+upstream files: `kissat` and `drat-trim` from source, `cake_lpr` from its published
+machine code, which is the part that is proved, and a small C wrapper that reads the
+files for it, which is not. `vdw/DRAT.md` covers Windows, without administrator rights, and
 the text-mode trap there that silently truncates a proof. The `drat` job in
 `.github/workflows/ci.yml` uses the same script and runs
 `python verify_all.py --require-drat`, under which a missing tool is a failure
